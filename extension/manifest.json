@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "MagangHub AutoAbsen Connector",
+  "version": "0.1.0",
+  "description": "Ambil cookie monev_refresh_token otomatis dan hubungkan ke PWA MagangHub Auto Absen.",
+  "permissions": ["cookies", "tabs"],
+  "host_permissions": [
+    "https://monev-api.maganghub.kemnaker.go.id/*",
+    "https://monev.maganghub.kemnaker.go.id/*",
+    "http://localhost:3000/*",
+    "https://*.vercel.app/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Hubungkan MagangHub ke AutoAbsen"
+  }
+}

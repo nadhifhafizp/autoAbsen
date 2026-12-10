@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AutoAbsen Connector</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        width: 320px;
+        padding: 16px;
+        background: #fbf9ff;
+        color: #0e0b1f;
+        font-family: system-ui, -apple-system, sans-serif;
+      }
+      .card {
+        background: #ffffff;
+        border: 2.5px solid #0e0b1f;
+        border-radius: 14px;
+        box-shadow: 4px 4px 0 #0e0b1f;
+        padding: 14px;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 16px;
+        font-weight: 900;
+        text-transform: uppercase;
+        letter-spacing: -0.02em;
+      }
+      p {
+        margin: 0 0 12px;
+        font-size: 12px;
+        color: #524e6e;
+        line-height: 1.45;
+      }
+      label {
+        display: block;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        margin-bottom: 4px;
+      }
+      input,
+      select {
+        width: 100%;
+        min-height: 38px;
+        padding: 6px 10px;
+        margin-bottom: 10px;
+        border: 2px solid #0e0b1f;
+        border-radius: 8px;
+        font-size: 12px;
+        background: #ffffff;
+        color: #0e0b1f;
+      }
+      button {
+        width: 100%;
+        min-height: 44px;
+        padding: 10px 14px;
+        border: 2.5px solid #0e0b1f;
+        border-radius: 999px;
+        background: #c6ff3d;
+        color: #0e0b1f;
+        font-weight: 800;
+        font-size: 13px;
+        box-shadow: 3px 3px 0 #0e0b1f;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+      .status {
+        margin-top: 10px;
+        padding: 8px 10px;
+        border: 2px solid #0e0b1f;
+        border-radius: 8px;
+        font-size: 12px;
+        background: #ece8ff;
+        display: none;
+      }
+      .status.visible {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>AutoAbsen Connector</h1>
+      <p>
+        Login dulu di <strong>monev.maganghub.kemnaker.go.id</strong>, lalu klik
+        tombol di bawah untuk menyambungkan sesi tanpa buka DevTools.
+      </p>
+
+      <label for="pwa-url">URL PWA AutoAbsen</label>
+      <input
+        id="pwa-url"
+        type="url"
+        value="http://localhost:3000"
+        placeholder="https://nama-app.vercel.app"
+      />
+
+      <label for="submit-hour">Jam Eksekusi (WIB)</label>
+      <select id="submit-hour">
+        <option value="16">16:00 WIB</option>
+        <option value="17" selected>17:00 WIB</option>
+        <option value="18">18:00 WIB</option>
+        <option value="19">19:00 WIB</option>
+        <option value="20">20:00 WIB</option>
+      </select>
+
+      <button id="connect-btn" type="button">Ambil Token &amp; Hubungkan</button>
+      <div id="status" class="status" role="status"></div>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>

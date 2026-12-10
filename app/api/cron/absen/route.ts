@@ -1,0 +1,164 @@
+import { NextResponse } from "next/server";
+import {
+  MonevApiError,
+  PAYLOAD_DEFAULTS,
+  buildAttendancePayload,
+  buildDailyLogPayload,
+  getWibDate,
+  refreshSession,
+  submitAttendance,
+  submitDailyLog,
+} from "@/monev.js";
+import {
+  getSchedules,
+  getUser,
+  listUserIds,
+  saveUser,
+  updateScheduleItem,
+} from "@/lib/store";
+import { sendStatusEmail } from "@/lib/notify";
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function getWibTimeHHMM(now = new Date()): string {
+  return new Date(now.getTime() + 7 * 3600_000).toISOString().slice(11, 16);
+}
+
+async function handleCron(req: Request) {
+  const secret = process.env.CRON_SECRET;
+  if (secret) {
+    const auth = req.headers.get("authorization");
+    if (auth !== `Bearer ${secret}`) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+  } else if (process.env.NODE_ENV === "production") {
+    return NextResponse.json(
+      { error: "CRON_SECRET belum dikonfigurasi." },
+      { status: 500 },
+    );
+  }
+
+  const { searchParams } = new URL(req.url);
+  const force = searchParams.get("force") === "1";
+
+  const now = new Date();
+  const today = getWibDate(now);
+  const currentTime = getWibTimeHHMM(now);
+  const userIds = await listUserIds();
+
+  const results: Array<{
+    participant_id: string;
+    outcome: string;
+    detail?: string;
+  }> = [];
+
+  let processedCount = 0;
+
+  for (const uid of userIds) {
+    const user = await getUser(uid);
+    if (!user || user.token_status !== "ACTIVE") continue;
+    const targetTime =
+      user.submit_time ?? `${String(user.submit_hour).padStart(2, "0")}:00`;
+    if (!force && currentTime < targetTime) continue;
+
+    const schedules = await getSchedules(uid);
+    const entry = schedules[today];
+    if (!entry || entry.status !== "PENDING") continue;
+
+    // Anti-rate-limit jitter (3-8s) between consecutive user submissions.
+    if (processedCount > 0) {
+      const jitterMs = 3000 + Math.floor(Math.random() * 5000);
+      await sleep(jitterMs);
+    }
+    processedCount += 1;
+
+    let accessToken: string;
+    try {
+      const refreshed = await refreshSession(user.refresh_token);
+      accessToken = refreshed.accessToken;
+      user.refresh_token = refreshed.refreshToken;
+      user.updated_at = new Date().toISOString();
+      await saveUser(user);
+    } catch (err) {
+      if (err instanceof MonevApiError && (err.status === 401 || err.status === 403)) {
+        user.token_status = "EXPIRED";
+        user.updated_at = new Date().toISOString();
+        await saveUser(user);
+        await sendStatusEmail({
+          to: user.notify_email,
+          fullName: user.full_name,
+          date: today,
+          status: "EXPIRED",
+        });
+        results.push({
+          participant_id: uid,
+          outcome: "EXPIRED",
+          detail: "Refresh token ditolak (401/403).",
+        });
+        continue;
+      }
+      const detail = err instanceof Error ? err.message : "Refresh gagal";
+      results.push({ participant_id: uid, outcome: "ERROR", detail });
+      continue;
+    }
+
+    try {
+      const attendancePayload = buildAttendancePayload(uid, today, entry);
+      await submitAttendance(accessToken, attendancePayload);
+
+      if (PAYLOAD_DEFAULTS.separateDailyLog) {
+        const dailyLogPayload = buildDailyLogPayload(uid, today, entry);
+        await submitDailyLog(accessToken, dailyLogPayload);
+      }
+
+      const submittedAt = new Date().toISOString();
+      await updateScheduleItem(uid, {
+        ...entry,
+        status: "SUBMITTED",
+        submitted_at: submittedAt,
+        last_error: null,
+      });
+
+      await sendStatusEmail({
+        to: user.notify_email,
+        fullName: user.full_name,
+        date: today,
+        status: "SUBMITTED",
+      });
+
+      results.push({ participant_id: uid, outcome: "SUBMITTED" });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : "Submit gagal";
+      await updateScheduleItem(uid, {
+        ...entry,
+        status: "FAILED",
+        last_error: detail,
+      });
+      await sendStatusEmail({
+        to: user.notify_email,
+        fullName: user.full_name,
+        date: today,
+        status: "FAILED",
+        detail,
+      });
+      results.push({ participant_id: uid, outcome: "FAILED", detail });
+    }
+  }
+
+  return NextResponse.json({
+    date: today,
+    wib_time: currentTime,
+    processed: processedCount,
+    results,
+  });
+}
+
+export async function GET(req: Request) {
+  return handleCron(req);
+}
+
+export async function POST(req: Request) {
+  return handleCron(req);
+}

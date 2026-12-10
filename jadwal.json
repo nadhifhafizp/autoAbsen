@@ -1,0 +1,16 @@
+{
+  "2026-12-10": {
+    "activity_log": "Inisialisasi script otomatisasi kehadiran dan logbook harian MagangHub.",
+    "lesson_learned": "Memahami alur rotasi single-use refresh token dan validasi payload API.",
+    "obstacles": "Tidak ada kendala.",
+    "submitted": false,
+    "submitted_at": null
+  },
+  "2026-12-14": {
+    "activity_log": "Uraian aktivitas...",
+    "lesson_learned": "Pembelajaran yang diperoleh...",
+    "obstacles": "Tidak ada kendala.",
+    "submitted": false,
+    "submitted_at": null
+  }
+}

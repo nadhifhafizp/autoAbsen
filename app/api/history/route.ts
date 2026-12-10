@@ -1,0 +1,155 @@
+import { NextResponse } from "next/server";
+import {
+  MonevApiError,
+  fetchMonevHistory,
+  getMe,
+  getWibDate,
+  refreshSession,
+} from "@/monev.js";
+import { getSessionUserId, sanitizeUser } from "@/lib/auth";
+import { getUser, saveUser } from "@/lib/store";
+
+interface PeriodItem {
+  index: number;
+  label: string;
+  start: string;
+  end: string;
+}
+
+function addMonthsYmd(ymd: string, months: number): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const target = new Date(Date.UTC(y, m - 1 + months, d));
+  return target.toISOString().slice(0, 10);
+}
+
+function addDaysYmd(ymd: string, days: number): string {
+  const d = new Date(`${ymd}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+function buildPeriods(startYmd: string, endYmd: string): PeriodItem[] {
+  const periods: PeriodItem[] = [];
+  let cursor = startYmd;
+  let index = 1;
+  while (cursor <= endYmd && index <= 24) {
+    const nextCursor = addMonthsYmd(cursor, 1);
+    const rawEnd = addDaysYmd(nextCursor, -1);
+    const end = rawEnd < endYmd ? rawEnd : endYmd;
+    periods.push({ index, label: `Periode ${index}`, start: cursor, end });
+    cursor = nextCursor;
+    index += 1;
+  }
+  return periods;
+}
+
+export async function GET(req: Request) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const requestedStart = searchParams.get("start") ?? undefined;
+    const requestedEnd = searchParams.get("end") ?? undefined;
+
+    const uid = await getSessionUserId();
+    if (!uid) {
+      return NextResponse.json({ error: "Belum terhubung." }, { status: 401 });
+    }
+
+    const user = await getUser(uid);
+    if (!user) {
+      return NextResponse.json(
+        { error: "Sesi user tidak ditemukan." },
+        { status: 404 },
+      );
+    }
+
+    let accessToken: string;
+    try {
+      const refreshed = await refreshSession(user.refresh_token);
+      accessToken = refreshed.accessToken;
+      user.refresh_token = refreshed.refreshToken;
+      user.token_status = "ACTIVE";
+      user.updated_at = new Date().toISOString();
+      await saveUser(user);
+    } catch (err) {
+      if (err instanceof MonevApiError && (err.status === 401 || err.status === 403)) {
+        user.token_status = "EXPIRED";
+        user.updated_at = new Date().toISOString();
+        await saveUser(user);
+        return NextResponse.json(
+          {
+            error: "Sesi MagangHub kedaluwarsa (401). Silakan masuk ulang.",
+            user: sanitizeUser(user),
+          },
+          { status: 401 },
+        );
+      }
+      throw err;
+    }
+
+    let periods: PeriodItem[] = [];
+    let offDays: string[] = ["SATURDAY", "SUNDAY"];
+
+    try {
+      const me = await getMe(accessToken);
+      const rawData = (me.raw as { data?: Record<string, unknown> })?.data ?? {};
+      const startIso = rawData.internship_start_date;
+      const endIso = rawData.internship_end_date;
+      if (typeof startIso === "string" && typeof endIso === "string") {
+        periods = buildPeriods(startIso.slice(0, 10), endIso.slice(0, 10));
+      }
+      if (Array.isArray(rawData.off_days)) {
+        offDays = rawData.off_days.filter(
+          (d): d is string => typeof d === "string",
+        );
+      }
+    } catch {
+      // Fallback to requested/current month bounds if /me metadata is unavailable.
+    }
+
+    const today = getWibDate();
+
+    // Fallback to standard 10th-to-9th periods if /me did not return internship dates.
+    if (periods.length === 0) {
+      const [y, m, d] = today.split("-").map(Number);
+      const anchorMonth = d >= 10 ? m : m - 1;
+      const baseStart = new Date(Date.UTC(y, anchorMonth - 1 - 4, 10))
+        .toISOString()
+        .slice(0, 10);
+      const baseEnd = new Date(Date.UTC(y, anchorMonth - 1 + 2, 9))
+        .toISOString()
+        .slice(0, 10);
+      periods = buildPeriods(baseStart, baseEnd);
+    }
+
+    let activePeriodIndex = periods.findIndex(
+      (p) => today >= p.start && today <= p.end,
+    );
+    if (activePeriodIndex < 0 && periods.length > 0) {
+      activePeriodIndex = periods.length - 1;
+    }
+
+    const activePeriod =
+      activePeriodIndex >= 0 ? periods[activePeriodIndex] : null;
+    const startDate = requestedStart ?? activePeriod?.start;
+    const endDate = requestedEnd ?? activePeriod?.end;
+
+    const rows = await fetchMonevHistory(accessToken, uid, {
+      startDate,
+      endDate,
+    });
+    return NextResponse.json({
+      rows,
+      periods,
+      active_period_index: activePeriodIndex,
+      off_days: offDays,
+      fetched_at: new Date().toISOString(),
+      user: sanitizeUser(user),
+    });
+  } catch (err) {
+    const message =
+      err instanceof Error
+        ? err.message
+        : "Gagal mengambil riwayat dari MagangHub.";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
