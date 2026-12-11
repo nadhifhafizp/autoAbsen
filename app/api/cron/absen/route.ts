@@ -4,6 +4,7 @@ import {
   PAYLOAD_DEFAULTS,
   buildAttendancePayload,
   buildDailyLogPayload,
+  fetchMonevHistory,
   getWibDate,
   refreshSession,
   submitAttendance,
@@ -105,6 +106,25 @@ async function handleCron(req: Request) {
     }
 
     try {
+      const existing = await fetchMonevHistory(accessToken, uid, {
+        startDate: today,
+        endDate: today,
+      });
+      if (existing.length > 0) {
+        await updateScheduleItem(uid, {
+          ...entry,
+          status: "SUBMITTED",
+          submitted_at: entry.submitted_at ?? new Date().toISOString(),
+          last_error: "Sudah melakukan absen sebelumnya di MagangHub.",
+        });
+        results.push({
+          participant_id: uid,
+          outcome: "ALREADY_SUBMITTED",
+          detail: "Sudah melakukan absen; refresh token tetap diperbarui.",
+        });
+        continue;
+      }
+
       const attendancePayload = buildAttendancePayload(uid, today, entry);
       await submitAttendance(accessToken, attendancePayload);
 

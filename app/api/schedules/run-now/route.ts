@@ -4,6 +4,7 @@ import {
   PAYLOAD_DEFAULTS,
   buildAttendancePayload,
   buildDailyLogPayload,
+  fetchMonevHistory,
   getWibDate,
   refreshSession,
   submitAttendance,
@@ -78,6 +79,28 @@ export async function POST() {
     }
 
     try {
+      const existing = await fetchMonevHistory(accessToken, uid, {
+        startDate: today,
+        endDate: today,
+      });
+      if (existing.length > 0) {
+        const msg = `Sudah melakukan absen untuk tanggal ${today}. Token sesi tetap diperbarui.`;
+        await updateScheduleItem(uid, {
+          ...entry,
+          status: "SUBMITTED",
+          submitted_at: entry.submitted_at ?? new Date().toISOString(),
+          last_error: msg,
+        });
+        const updatedMap = await getSchedules(uid);
+        const schedules = Object.values(updatedMap).sort((a, b) =>
+          a.date.localeCompare(b.date),
+        );
+        return NextResponse.json(
+          { error: msg, user: sanitizeUser(user), schedules },
+          { status: 409 },
+        );
+      }
+
       const attendancePayload = buildAttendancePayload(uid, today, entry);
       await submitAttendance(accessToken, attendancePayload);
 
