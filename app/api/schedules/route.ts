@@ -24,6 +24,15 @@ function fromMinutes(total: number): string {
 function randomTimeBetween(startHhmm: string, endHhmm: string): string {
   const min = toMinutes(startHhmm);
   const max = toMinutes(endHhmm);
+  const firstSlot = Math.ceil(min / 15) * 15;
+  const lastSlot = Math.floor(max / 15) * 15;
+
+  if (firstSlot <= lastSlot) {
+    const slotCount = Math.floor((lastSlot - firstSlot) / 15) + 1;
+    const pickedSlot = firstSlot + Math.floor(Math.random() * slotCount) * 15;
+    return fromMinutes(pickedSlot);
+  }
+
   const picked = min + Math.floor(Math.random() * (max - min + 1));
   return fromMinutes(picked);
 }
