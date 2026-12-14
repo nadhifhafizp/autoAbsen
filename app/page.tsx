@@ -899,9 +899,19 @@ export default function HomePage() {
 
               <section className="card-brutal p-5 sm:p-6 lg:col-span-7 flex flex-col">
                 <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-                  <h2 className="text-xl sm:text-2xl">
-                    Daftar Jadwal ({filteredSchedules.length})
-                  </h2>
+                  <div>
+                    <h2 className="text-xl sm:text-2xl">
+                      Daftar Jadwal ({filteredSchedules.length})
+                    </h2>
+                    <p className="font-mono text-xs text-muted mt-1">
+                      Absen disetting jam{" "}
+                      <span className="font-bold text-ink">
+                        {user.submit_time ??
+                          `${String(user.submit_hour).padStart(2, "0")}:00`}{" "}
+                        WIB
+                      </span>
+                    </p>
+                  </div>
                   <div className="flex flex-wrap gap-1.5">
                     {(["ALL", "PENDING", "SUBMITTED", "FAILED"] as const).map(
                       (tab) => (
