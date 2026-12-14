@@ -60,13 +60,16 @@ async function handleCron(req: Request) {
   for (const uid of userIds) {
     const user = await getUser(uid);
     if (!user || user.token_status !== "ACTIVE") continue;
-    const targetTime =
-      user.submit_time ?? `${String(user.submit_hour).padStart(2, "0")}:00`;
-    if (!force && currentTime < targetTime) continue;
 
     const schedules = await getSchedules(uid);
     const entry = schedules[today];
     if (!entry || entry.status !== "PENDING") continue;
+
+    const targetTime =
+      entry.target_time ??
+      user.submit_time ??
+      `${String(user.submit_hour).padStart(2, "0")}:00`;
+    if (!force && currentTime < targetTime) continue;
 
     // Anti-rate-limit jitter (3-8s) between consecutive user submissions.
     if (processedCount > 0) {

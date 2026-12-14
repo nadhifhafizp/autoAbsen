@@ -18,6 +18,7 @@ interface ScheduleItem {
   activity_log: string;
   lesson_learned: string;
   obstacles: string;
+  target_time?: string;
   status: "PENDING" | "SUBMITTED" | "FAILED";
   submitted_at: string | null;
   last_error: string | null;
@@ -146,6 +147,9 @@ export default function HomePage() {
   const [siapUsername, setSiapUsername] = useState("");
   const [siapPassword, setSiapPassword] = useState("");
   const [submitTime, setSubmitTime] = useState("17:00");
+  const [timeMode, setTimeMode] = useState<"fixed" | "random">("random");
+  const [timeStart, setTimeStart] = useState("16:00");
+  const [timeEnd, setTimeEnd] = useState("18:00");
   const [connecting, setConnecting] = useState(false);
   const [connectMsg, setConnectMsg] = useState<string | null>(null);
 
@@ -275,19 +279,40 @@ export default function HomePage() {
     setSavingSchedule(true);
     setScheduleMsg(null);
     try {
-      const normalizedTime = normalizeTime24(submitTime);
-      if (!normalizedTime) {
-        throw new Error("Format jam harus HH:MM (contoh 17:00 atau 20).");
-      }
-      setSubmitTime(normalizedTime);
+      let timePayload: Record<string, string> = {};
 
-      const timeRes = await fetch("/api/session", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ submit_time: normalizedTime }),
-      });
-      const timeData = await timeRes.json();
-      if (timeRes.ok && timeData.user) setUser(timeData.user);
+      if (timeMode === "random") {
+        const normStart = normalizeTime24(timeStart);
+        const normEnd = normalizeTime24(timeEnd);
+        if (!normStart || !normEnd) {
+          throw new Error("Format rentang jam acak harus HH:MM (contoh 16:00 dan 18:00).");
+        }
+        setTimeStart(normStart);
+        setTimeEnd(normEnd);
+        timePayload = {
+          time_mode: "random",
+          time_start: normStart,
+          time_end: normEnd,
+        };
+      } else {
+        const normalizedTime = normalizeTime24(submitTime);
+        if (!normalizedTime) {
+          throw new Error("Format jam harus HH:MM (contoh 17:00 atau 20).");
+        }
+        setSubmitTime(normalizedTime);
+        timePayload = {
+          time_mode: "fixed",
+          submit_time: normalizedTime,
+        };
+
+        const timeRes = await fetch("/api/session", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ submit_time: normalizedTime }),
+        });
+        const timeData = await timeRes.json();
+        if (timeRes.ok && timeData.user) setUser(timeData.user);
+      }
 
       const payload =
         mode === "single"
@@ -296,6 +321,7 @@ export default function HomePage() {
               activity_log: activityLog,
               lesson_learned: lessonLearned,
               obstacles,
+              ...timePayload,
             }
           : {
               start_date: startDate,
@@ -304,6 +330,7 @@ export default function HomePage() {
               activity_log: activityLog,
               lesson_learned: lessonLearned,
               obstacles,
+              ...timePayload,
             };
 
       const res = await fetch("/api/schedules", {
@@ -777,33 +804,104 @@ export default function HomePage() {
                   )}
 
                   <div>
-                    <label
-                      htmlFor="submit-time-schedule"
-                      className="block font-mono text-xs font-bold uppercase mb-1.5"
-                    >
-                      Jam Eksekusi Harian (24 Jam WIB)
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        id="submit-time-schedule"
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={5}
-                        required
-                        placeholder="17:00 atau 20"
-                        value={submitTime}
-                        onChange={(e) => setSubmitTime(e.target.value)}
-                        onBlur={handleTimeBlur}
-                        className="input-brutal font-mono flex-1"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleUpdateTime}
-                        className="btn-brutal btn-brutal-white text-xs shrink-0"
-                      >
-                        Update Jam
-                      </button>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                      <span className="font-mono text-xs font-bold uppercase">
+                        Jam Eksekusi Harian (24 Jam WIB)
+                      </span>
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setTimeMode("random")}
+                          className={`chip-brutal cursor-pointer min-h-[32px] ${
+                            timeMode === "random" ? "bg-lime" : "bg-white"
+                          }`}
+                        >
+                          Jam Acak
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTimeMode("fixed")}
+                          className={`chip-brutal cursor-pointer min-h-[32px] ${
+                            timeMode === "fixed" ? "bg-lime" : "bg-white"
+                          }`}
+                        >
+                          Jam Tetap
+                        </button>
+                      </div>
                     </div>
+
+                    {timeMode === "random" ? (
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label
+                            htmlFor="time-start"
+                            className="block font-mono text-[11px] text-muted mb-1"
+                          >
+                            Dari Jam
+                          </label>
+                          <input
+                            id="time-start"
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={5}
+                            required
+                            placeholder="16:00"
+                            value={timeStart}
+                            onChange={(e) => setTimeStart(e.target.value)}
+                            onBlur={() => {
+                              const n = normalizeTime24(timeStart);
+                              if (n) setTimeStart(n);
+                            }}
+                            className="input-brutal font-mono text-center"
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="time-end"
+                            className="block font-mono text-[11px] text-muted mb-1"
+                          >
+                            Sampai Jam
+                          </label>
+                          <input
+                            id="time-end"
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={5}
+                            required
+                            placeholder="18:00"
+                            value={timeEnd}
+                            onChange={(e) => setTimeEnd(e.target.value)}
+                            onBlur={() => {
+                              const n = normalizeTime24(timeEnd);
+                              if (n) setTimeEnd(n);
+                            }}
+                            className="input-brutal font-mono text-center"
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <input
+                          id="submit-time-schedule"
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={5}
+                          required
+                          placeholder="17:00 atau 20"
+                          value={submitTime}
+                          onChange={(e) => setSubmitTime(e.target.value)}
+                          onBlur={handleTimeBlur}
+                          className="input-brutal font-mono flex-1"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleUpdateTime}
+                          className="btn-brutal btn-brutal-white text-xs shrink-0"
+                        >
+                          Update Jam
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <div>
@@ -950,9 +1048,15 @@ export default function HomePage() {
                           className="rounded-xl border-[2.5px] border-ink bg-paper p-3.5"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 min-w-0">
+                            <div className="flex items-center gap-2 min-w-0 flex-wrap">
                               <span className="font-mono text-sm font-bold">
                                 {item.date}
+                              </span>
+                              <span className="chip-brutal bg-brand-tint">
+                                {item.target_time ??
+                                  user.submit_time ??
+                                  `${String(user.submit_hour).padStart(2, "0")}:00`}{" "}
+                                WIB
                               </span>
                               <span
                                 className={`chip-brutal ${

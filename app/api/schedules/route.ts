@@ -8,6 +8,25 @@ import {
 } from "@/lib/store";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+function toMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+}
+
+function fromMinutes(total: number): string {
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+function randomTimeBetween(startHhmm: string, endHhmm: string): string {
+  const min = toMinutes(startHhmm);
+  const max = toMinutes(endHhmm);
+  const picked = min + Math.floor(Math.random() * (max - min + 1));
+  return fromMinutes(picked);
+}
 
 function expandDateRange(
   startDate: string,
@@ -50,6 +69,10 @@ export async function POST(req: Request) {
       start_date?: unknown;
       end_date?: unknown;
       skip_weekends?: unknown;
+      time_mode?: unknown;
+      submit_time?: unknown;
+      time_start?: unknown;
+      time_end?: unknown;
       activity_log?: unknown;
       lesson_learned?: unknown;
       obstacles?: unknown;
@@ -112,6 +135,34 @@ export async function POST(req: Request) {
       );
     }
 
+    let fixedTargetTime: string | undefined;
+    let randomRange: { start: string; end: string } | null = null;
+
+    if (body.time_mode === "random") {
+      const startT =
+        typeof body.time_start === "string" ? body.time_start.trim() : "";
+      const endT =
+        typeof body.time_end === "string" ? body.time_end.trim() : "";
+      if (!TIME_RE.test(startT) || !TIME_RE.test(endT)) {
+        return NextResponse.json(
+          { error: "Rentang jam acak harus berformat HH:MM (contoh 16:00 dan 18:00)." },
+          { status: 400 },
+        );
+      }
+      if (toMinutes(startT) > toMinutes(endT)) {
+        return NextResponse.json(
+          { error: "Jam mulai tidak boleh lebih besar dari jam akhir." },
+          { status: 400 },
+        );
+      }
+      randomRange = { start: startT, end: endT };
+    } else if (
+      typeof body.submit_time === "string" &&
+      TIME_RE.test(body.submit_time.trim())
+    ) {
+      fixedTargetTime = body.submit_time.trim();
+    }
+
     const existing = await getSchedules(uid);
     const items: ScheduleItem[] = [];
     for (const date of targetDates) {
@@ -121,6 +172,9 @@ export async function POST(req: Request) {
         activity_log: activityLog,
         lesson_learned: lessonLearned,
         obstacles,
+        target_time: randomRange
+          ? randomTimeBetween(randomRange.start, randomRange.end)
+          : fixedTargetTime,
         status: "PENDING",
         submitted_at: null,
         last_error: null,
