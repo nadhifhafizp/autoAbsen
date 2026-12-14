@@ -997,19 +997,9 @@ export default function HomePage() {
 
               <section className="card-brutal p-5 sm:p-6 lg:col-span-7 flex flex-col">
                 <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-                  <div>
-                    <h2 className="text-xl sm:text-2xl">
-                      Daftar Jadwal ({filteredSchedules.length})
-                    </h2>
-                    <p className="font-mono text-xs text-muted mt-1">
-                      Absen disetting jam{" "}
-                      <span className="font-bold text-ink">
-                        {user.submit_time ??
-                          `${String(user.submit_hour).padStart(2, "0")}:00`}{" "}
-                        WIB
-                      </span>
-                    </p>
-                  </div>
+                  <h2 className="text-xl sm:text-2xl">
+                    Daftar Jadwal ({filteredSchedules.length})
+                  </h2>
                   <div className="flex flex-wrap gap-1.5">
                     {(["ALL", "PENDING", "SUBMITTED", "FAILED"] as const).map(
                       (tab) => (
@@ -1052,12 +1042,6 @@ export default function HomePage() {
                               <span className="font-mono text-sm font-bold">
                                 {item.date}
                               </span>
-                              <span className="chip-brutal bg-brand-tint">
-                                {item.target_time ??
-                                  user.submit_time ??
-                                  `${String(user.submit_hour).padStart(2, "0")}:00`}{" "}
-                                WIB
-                              </span>
                               <span
                                 className={`chip-brutal ${
                                   STATUS_STYLE[item.status]
@@ -1088,6 +1072,16 @@ export default function HomePage() {
                               </button>
                             </div>
                           </div>
+
+                          <p className="font-mono text-[11px] text-muted mt-1.5">
+                            Absen disetting jam{" "}
+                            <span className="font-bold text-ink">
+                              {item.target_time ??
+                                user.submit_time ??
+                                `${String(user.submit_hour).padStart(2, "0")}:00`}{" "}
+                              WIB
+                            </span>
+                          </p>
 
                           {!isExpanded ? (
                             <p className="text-xs text-muted mt-1.5 line-clamp-1">
