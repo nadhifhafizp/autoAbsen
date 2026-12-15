@@ -12,8 +12,10 @@ import {
 } from "@/monev.js";
 import { getSessionUserId, sanitizeUser } from "@/lib/auth";
 import {
+  acquireAbsenLock,
   getSchedules,
   getUser,
+  releaseAbsenLock,
   saveUser,
   updateScheduleItem,
 } from "@/lib/store";
@@ -51,7 +53,16 @@ export async function POST() {
       );
     }
 
-    let accessToken: string;
+    const locked = await acquireAbsenLock(uid);
+    if (!locked) {
+      return NextResponse.json(
+        { error: "Absen untuk akun ini sedang diproses. Coba beberapa detik lagi." },
+        { status: 409 },
+      );
+    }
+
+    try {
+      let accessToken: string;
     try {
       const refreshed = await refreshSession(user.refresh_token);
       accessToken = refreshed.accessToken;
@@ -158,6 +169,9 @@ export async function POST() {
         { error: detail, user: sanitizeUser(user), schedules },
         { status: 502 },
       );
+    }
+    } finally {
+      await releaseAbsenLock(uid);
     }
   } catch (err) {
     const message =

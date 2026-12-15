@@ -166,3 +166,35 @@ export async function updateScheduleItem(
 ): Promise<void> {
   await upsertSchedules(participantId, [item]);
 }
+
+const localAbsenLocks = new Set<string>();
+
+/**
+ * Acquires a short-lived per-user execution lock to prevent concurrent
+ * refresh_token rotation races between cron and manual submit.
+ */
+export async function acquireAbsenLock(
+  participantId: string,
+  ttlSeconds = 60,
+): Promise<boolean> {
+  const redis = getRedis();
+  if (!redis) {
+    if (localAbsenLocks.has(participantId)) return false;
+    localAbsenLocks.add(participantId);
+    return true;
+  }
+  const result = await redis.set(`lock:absen:${participantId}`, "1", {
+    nx: true,
+    ex: ttlSeconds,
+  });
+  return result === "OK";
+}
+
+export async function releaseAbsenLock(participantId: string): Promise<void> {
+  const redis = getRedis();
+  if (!redis) {
+    localAbsenLocks.delete(participantId);
+    return;
+  }
+  await redis.del(`lock:absen:${participantId}`);
+}
