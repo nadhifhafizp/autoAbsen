@@ -162,6 +162,8 @@ export default function HomePage() {
   const [activityLog, setActivityLog] = useState("");
   const [lessonLearned, setLessonLearned] = useState("");
   const [obstacles, setObstacles] = useState("");
+  const [topicInput, setTopicInput] = useState("");
+  const [generatingDraft, setGeneratingDraft] = useState(false);
   const [savingSchedule, setSavingSchedule] = useState(false);
   const [runningNow, setRunningNow] = useState(false);
   const [scheduleMsg, setScheduleMsg] = useState<string | null>(null);
@@ -352,6 +354,34 @@ export default function HomePage() {
       );
     } finally {
       setSavingSchedule(false);
+    }
+  }
+
+  async function handleGenerateDraft() {
+    if (topicInput.trim().length < 3) {
+      setScheduleMsg("Isi topik singkat minimal 3 karakter untuk generate AI.");
+      return;
+    }
+    setGeneratingDraft(true);
+    setScheduleMsg(null);
+    try {
+      const res = await fetch("/api/generate-log", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ topic: topicInput }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Gagal membuat draft AI.");
+      setActivityLog(data.activity_log ?? "");
+      setLessonLearned(data.lesson_learned ?? "");
+      setObstacles(data.obstacles ?? "");
+      setScheduleMsg("Draft logbook berhasil diisi otomatis oleh AI. Silakan cek lalu Simpan Jadwal.");
+    } catch (err) {
+      setScheduleMsg(
+        err instanceof Error ? err.message : "Gagal membuat draft otomatis.",
+      );
+    } finally {
+      setGeneratingDraft(false);
     }
   }
 
@@ -915,6 +945,33 @@ export default function HomePage() {
                         </button>
                       </div>
                     )}
+                  </div>
+
+                  <div className="rounded-xl border-2 border-ink bg-brand-tint/60 p-3">
+                    <label
+                      htmlFor="ai-topic"
+                      className="block font-mono text-xs font-bold uppercase mb-1.5"
+                    >
+                      Draft Otomatis AI (Opsional)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="ai-topic"
+                        type="text"
+                        value={topicInput}
+                        onChange={(e) => setTopicInput(e.target.value)}
+                        placeholder="Misal: olah data Excel & revisi dokumen PAD..."
+                        className="input-brutal text-xs flex-1"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleGenerateDraft}
+                        disabled={generatingDraft}
+                        className="btn-brutal btn-brutal-brand text-xs shrink-0"
+                      >
+                        {generatingDraft ? "Membuat..." : "Isi Otomatis"}
+                      </button>
+                    </div>
                   </div>
 
                   <div>
