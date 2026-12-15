@@ -62,114 +62,122 @@ export async function POST() {
     }
 
     try {
-      let accessToken: string;
-    try {
-      const refreshed = await refreshSession(user.refresh_token);
-      accessToken = refreshed.accessToken;
-      user.refresh_token = refreshed.refreshToken;
-      user.token_status = "ACTIVE";
-      user.updated_at = new Date().toISOString();
-      await saveUser(user);
-    } catch (err) {
-      if (err instanceof MonevApiError && (err.status === 401 || err.status === 403)) {
-        user.token_status = "EXPIRED";
-        user.updated_at = new Date().toISOString();
-        await saveUser(user);
-        await sendStatusEmail({
-          to: user.notify_email,
-          fullName: user.full_name,
-          date: today,
-          status: "EXPIRED",
-        });
+      const freshUser = await getUser(uid);
+      if (!freshUser) {
         return NextResponse.json(
-          { error: "Refresh token kedaluwarsa (401). Silakan login ulang." },
-          { status: 401 },
+          { error: "Sesi user tidak ditemukan." },
+          { status: 404 },
         );
       }
-      throw err;
-    }
 
-    try {
-      const existing = await fetchMonevHistory(accessToken, uid, {
-        startDate: today,
-        endDate: today,
-      });
-      if (existing.length > 0) {
-        const msg = `Sudah melakukan absen untuk tanggal ${today}. Token sesi tetap diperbarui.`;
+      let accessToken: string;
+      try {
+        const refreshed = await refreshSession(freshUser.refresh_token);
+        accessToken = refreshed.accessToken;
+        freshUser.refresh_token = refreshed.refreshToken;
+        freshUser.token_status = "ACTIVE";
+        freshUser.updated_at = new Date().toISOString();
+        await saveUser(freshUser);
+      } catch (err) {
+        if (err instanceof MonevApiError && (err.status === 401 || err.status === 403)) {
+          freshUser.token_status = "EXPIRED";
+          freshUser.updated_at = new Date().toISOString();
+          await saveUser(freshUser);
+          await sendStatusEmail({
+            to: freshUser.notify_email,
+            fullName: freshUser.full_name,
+            date: today,
+            status: "EXPIRED",
+          });
+          return NextResponse.json(
+            { error: "Refresh token kedaluwarsa (401). Silakan login ulang." },
+            { status: 401 },
+          );
+        }
+        throw err;
+      }
+
+      try {
+        const existing = await fetchMonevHistory(accessToken, uid, {
+          startDate: today,
+          endDate: today,
+        });
+        if (existing.length > 0) {
+          const msg = `Sudah melakukan absen untuk tanggal ${today}. Token sesi tetap diperbarui.`;
+          await updateScheduleItem(uid, {
+            ...entry,
+            status: "SUBMITTED",
+            submitted_at: entry.submitted_at ?? new Date().toISOString(),
+            last_error: msg,
+          });
+          const updatedMap = await getSchedules(uid);
+          const schedules = Object.values(updatedMap).sort((a, b) =>
+            a.date.localeCompare(b.date),
+          );
+          return NextResponse.json(
+            { error: msg, user: sanitizeUser(freshUser), schedules },
+            { status: 409 },
+          );
+        }
+
+        const attendancePayload = buildAttendancePayload(uid, today, entry);
+        await submitAttendance(accessToken, attendancePayload);
+
+        if (PAYLOAD_DEFAULTS.separateDailyLog) {
+          const dailyLogPayload = buildDailyLogPayload(uid, today, entry);
+          await submitDailyLog(accessToken, dailyLogPayload);
+        }
+
+        const submittedAt = new Date().toISOString();
         await updateScheduleItem(uid, {
           ...entry,
           status: "SUBMITTED",
-          submitted_at: entry.submitted_at ?? new Date().toISOString(),
-          last_error: msg,
+          submitted_at: submittedAt,
+          last_error: null,
+        });
+
+        await sendStatusEmail({
+          to: freshUser.notify_email,
+          fullName: freshUser.full_name,
+          date: today,
+          status: "SUBMITTED",
+        });
+
+        const updatedMap = await getSchedules(uid);
+        const schedules = Object.values(updatedMap).sort((a, b) =>
+          a.date.localeCompare(b.date),
+        );
+
+        return NextResponse.json({
+          outcome: "SUBMITTED",
+          date: today,
+          user: sanitizeUser(freshUser),
+          schedules,
+        });
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : "Submit gagal";
+        await updateScheduleItem(uid, {
+          ...entry,
+          status: "FAILED",
+          last_error: detail,
+        });
+        await sendStatusEmail({
+          to: freshUser.notify_email,
+          fullName: freshUser.full_name,
+          date: today,
+          status: "FAILED",
+          detail,
         });
         const updatedMap = await getSchedules(uid);
         const schedules = Object.values(updatedMap).sort((a, b) =>
           a.date.localeCompare(b.date),
         );
+
         return NextResponse.json(
-          { error: msg, user: sanitizeUser(user), schedules },
-          { status: 409 },
+          { error: detail, user: sanitizeUser(freshUser), schedules },
+          { status: 502 },
         );
       }
-
-      const attendancePayload = buildAttendancePayload(uid, today, entry);
-      await submitAttendance(accessToken, attendancePayload);
-
-      if (PAYLOAD_DEFAULTS.separateDailyLog) {
-        const dailyLogPayload = buildDailyLogPayload(uid, today, entry);
-        await submitDailyLog(accessToken, dailyLogPayload);
-      }
-
-      const submittedAt = new Date().toISOString();
-      await updateScheduleItem(uid, {
-        ...entry,
-        status: "SUBMITTED",
-        submitted_at: submittedAt,
-        last_error: null,
-      });
-
-      await sendStatusEmail({
-        to: user.notify_email,
-        fullName: user.full_name,
-        date: today,
-        status: "SUBMITTED",
-      });
-
-      const updatedMap = await getSchedules(uid);
-      const schedules = Object.values(updatedMap).sort((a, b) =>
-        a.date.localeCompare(b.date),
-      );
-
-      return NextResponse.json({
-        outcome: "SUBMITTED",
-        date: today,
-        user: sanitizeUser(user),
-        schedules,
-      });
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : "Submit gagal";
-      await updateScheduleItem(uid, {
-        ...entry,
-        status: "FAILED",
-        last_error: detail,
-      });
-      await sendStatusEmail({
-        to: user.notify_email,
-        fullName: user.full_name,
-        date: today,
-        status: "FAILED",
-        detail,
-      });
-      const updatedMap = await getSchedules(uid);
-      const schedules = Object.values(updatedMap).sort((a, b) =>
-        a.date.localeCompare(b.date),
-      );
-
-      return NextResponse.json(
-        { error: detail, user: sanitizeUser(user), schedules },
-        { status: 502 },
-      );
-    }
     } finally {
       await releaseAbsenLock(uid);
     }

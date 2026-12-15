@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { MonevApiError, getMe, refreshSession } from "@/monev.js";
-import { getSchedules, saveUser } from "@/lib/store";
+import { getSchedules, getUser, saveUser } from "@/lib/store";
 import { parseSubmitSchedule, sanitizeUser, setSessionCookie } from "@/lib/auth";
 
 export async function POST(req: Request) {
@@ -32,6 +32,7 @@ export async function POST(req: Request) {
       );
     }
 
+    const existingUser = await getUser(profile.participantId);
     const user = {
       participant_id: profile.participantId,
       full_name: profile.fullName,
@@ -39,6 +40,7 @@ export async function POST(req: Request) {
       token_status: "ACTIVE" as const,
       submit_hour: submitHour,
       submit_time: submitTime,
+      notify_email: existingUser?.notify_email ?? null,
       updated_at: new Date().toISOString(),
     };
 

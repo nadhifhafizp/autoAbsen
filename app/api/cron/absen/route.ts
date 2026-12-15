@@ -96,6 +96,9 @@ async function handleCron(req: Request) {
       }
 
       try {
+        const freshUser = await getUser(uid);
+        if (!freshUser || freshUser.token_status !== "ACTIVE") continue;
+
         // Anti-rate-limit jitter (1-2.5s) between consecutive user submissions.
         if (processedCount > 0) {
           const jitterMs = 1000 + Math.floor(Math.random() * 1500);
@@ -105,19 +108,19 @@ async function handleCron(req: Request) {
 
         let accessToken: string | null = null;
         try {
-          const refreshed = await refreshSession(user.refresh_token);
+          const refreshed = await refreshSession(freshUser.refresh_token);
           accessToken = refreshed.accessToken;
-          user.refresh_token = refreshed.refreshToken;
-          user.updated_at = new Date().toISOString();
-          await saveUser(user);
+          freshUser.refresh_token = refreshed.refreshToken;
+          freshUser.updated_at = new Date().toISOString();
+          await saveUser(freshUser);
         } catch (err) {
           if (err instanceof MonevApiError && (err.status === 401 || err.status === 403)) {
-            user.token_status = "EXPIRED";
-            user.updated_at = new Date().toISOString();
-            await saveUser(user);
+            freshUser.token_status = "EXPIRED";
+            freshUser.updated_at = new Date().toISOString();
+            await saveUser(freshUser);
             await sendStatusEmail({
-              to: user.notify_email,
-              fullName: user.full_name,
+              to: freshUser.notify_email,
+              fullName: freshUser.full_name,
               date: today,
               status: "EXPIRED",
             });
@@ -173,8 +176,8 @@ async function handleCron(req: Request) {
               });
 
               await sendStatusEmail({
-                to: user.notify_email,
-                fullName: user.full_name,
+                to: freshUser.notify_email,
+                fullName: freshUser.full_name,
                 date: today,
                 status: "SUBMITTED",
               });
@@ -190,8 +193,8 @@ async function handleCron(req: Request) {
               last_error: detail,
             });
             await sendStatusEmail({
-              to: user.notify_email,
-              fullName: user.full_name,
+              to: freshUser.notify_email,
+              fullName: freshUser.full_name,
               date: today,
               status: "FAILED",
               detail,

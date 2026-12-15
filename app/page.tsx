@@ -167,6 +167,7 @@ export default function HomePage() {
   const [savingSchedule, setSavingSchedule] = useState(false);
   const [runningNow, setRunningNow] = useState(false);
   const [scheduleMsg, setScheduleMsg] = useState<string | null>(null);
+  const [runNowMsg, setRunNowMsg] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<"create" | "queue" | "calendar">(
     "create",
@@ -278,6 +279,7 @@ export default function HomePage() {
     setSchedules([]);
     setConnectMsg(null);
     setScheduleMsg(null);
+    setRunNowMsg(null);
   }
 
   async function handleSaveSchedule(e: React.FormEvent) {
@@ -397,16 +399,16 @@ export default function HomePage() {
 
   async function handleRunNow() {
     setRunningNow(true);
-    setScheduleMsg(null);
+    setRunNowMsg(null);
     try {
       const res = await fetch("/api/schedules/run-now", { method: "POST" });
       const data = await res.json();
       if (data.user) setUser(data.user);
       if (data.schedules) setSchedules(data.schedules);
       if (!res.ok) throw new Error(data.error || "Gagal submit sekarang.");
-      setScheduleMsg(`Berhasil submit absen & logbook untuk ${data.date}.`);
+      setRunNowMsg(`Berhasil submit absen & logbook untuk ${data.date}.`);
     } catch (err) {
-      setScheduleMsg(
+      setRunNowMsg(
         err instanceof Error ? err.message : "Gagal menjalankan submit.",
       );
     } finally {
@@ -467,6 +469,7 @@ export default function HomePage() {
 
   useEffect(() => {
     if (
+      activeTab === "calendar" &&
       user &&
       user.token_status === "ACTIVE" &&
       !historyFetchedAt &&
@@ -475,7 +478,14 @@ export default function HomePage() {
     ) {
       handleLoadHistory();
     }
-  }, [user, historyFetchedAt, loadingHistory, historyError, handleLoadHistory]);
+  }, [
+    activeTab,
+    user,
+    historyFetchedAt,
+    loadingHistory,
+    historyError,
+    handleLoadHistory,
+  ]);
 
   const historyMap = useMemo(() => {
     const map = new Map<string, MonevHistoryRow>();
@@ -685,6 +695,15 @@ export default function HomePage() {
                 </button>
               </div>
             </section>
+
+            {runNowMsg && (
+              <p
+                role="status"
+                className="rounded-xl border-[2.5px] border-ink bg-brand-tint px-4 py-3 text-xs sm:text-sm font-semibold"
+              >
+                {runNowMsg}
+              </p>
+            )}
 
             {user.token_status === "EXPIRED" && (
               <section className="card-brutal bg-pink/20 p-5">

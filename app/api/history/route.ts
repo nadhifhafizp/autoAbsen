@@ -8,7 +8,17 @@ import {
   refreshSession,
 } from "@/monev.js";
 import { getSessionUserId, sanitizeUser } from "@/lib/auth";
-import { getUser, saveUser } from "@/lib/store";
+import {
+  acquireAbsenLock,
+  getUser,
+  releaseAbsenLock,
+  saveUser,
+  type UserRecord,
+} from "@/lib/store";
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 interface PeriodItem {
   index: number;
@@ -55,36 +65,63 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: "Belum terhubung." }, { status: 401 });
     }
 
-    const user = await getUser(uid);
-    if (!user) {
+    let locked = false;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (await acquireAbsenLock(uid)) {
+        locked = true;
+        break;
+      }
+      await sleep(800);
+    }
+
+    if (!locked) {
       return NextResponse.json(
-        { error: "Sesi user tidak ditemukan." },
-        { status: 404 },
+        {
+          error:
+            "Sesi sedang disinkronkan oleh proses lain. Silakan klik Refresh beberapa detik lagi.",
+        },
+        { status: 409 },
       );
     }
 
+    let user: UserRecord | null = null;
     let accessToken: string;
     try {
-      const refreshed = await refreshSession(user.refresh_token);
-      accessToken = refreshed.accessToken;
-      user.refresh_token = refreshed.refreshToken;
-      user.token_status = "ACTIVE";
-      user.updated_at = new Date().toISOString();
-      await saveUser(user);
-    } catch (err) {
-      if (err instanceof MonevApiError && (err.status === 401 || err.status === 403)) {
-        user.token_status = "EXPIRED";
-        user.updated_at = new Date().toISOString();
-        await saveUser(user);
+      user = await getUser(uid);
+      if (!user) {
         return NextResponse.json(
-          {
-            error: "Sesi MagangHub kedaluwarsa (401). Silakan masuk ulang.",
-            user: sanitizeUser(user),
-          },
-          { status: 401 },
+          { error: "Sesi user tidak ditemukan." },
+          { status: 404 },
         );
       }
-      throw err;
+
+      try {
+        const refreshed = await refreshSession(user.refresh_token);
+        accessToken = refreshed.accessToken;
+        user.refresh_token = refreshed.refreshToken;
+        user.token_status = "ACTIVE";
+        user.updated_at = new Date().toISOString();
+        await saveUser(user);
+      } catch (err) {
+        if (
+          err instanceof MonevApiError &&
+          (err.status === 401 || err.status === 403)
+        ) {
+          user.token_status = "EXPIRED";
+          user.updated_at = new Date().toISOString();
+          await saveUser(user);
+          return NextResponse.json(
+            {
+              error: "Sesi MagangHub kedaluwarsa (401). Silakan masuk ulang.",
+              user: sanitizeUser(user),
+            },
+            { status: 401 },
+          );
+        }
+        throw err;
+      }
+    } finally {
+      await releaseAbsenLock(uid);
     }
 
     let periods: PeriodItem[] = [];
