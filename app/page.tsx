@@ -168,6 +168,9 @@ export default function HomePage() {
   const [runningNow, setRunningNow] = useState(false);
   const [scheduleMsg, setScheduleMsg] = useState<string | null>(null);
 
+  const [activeTab, setActiveTab] = useState<"create" | "queue" | "calendar">(
+    "create",
+  );
   const [filter, setFilter] = useState<"ALL" | ScheduleItem["status"]>("ALL");
   const [expandedDate, setExpandedDate] = useState<string | null>(null);
   const [historyRows, setHistoryRows] = useState<MonevHistoryRow[]>([]);
@@ -726,10 +729,58 @@ export default function HomePage() {
               </section>
             )}
 
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-              <section className="card-brutal p-5 sm:p-6 lg:col-span-5">
-                <div className="flex items-center justify-between gap-2 mb-4">
-                  <h2 className="text-xl sm:text-2xl">Atur Jadwal</h2>
+            <nav
+              aria-label="Navigasi Dashboard"
+              className="flex flex-wrap items-center gap-2.5"
+            >
+              <button
+                type="button"
+                aria-pressed={activeTab === "create"}
+                onClick={() => setActiveTab("create")}
+                className={`btn-brutal text-xs sm:text-sm ${
+                  activeTab === "create"
+                    ? "btn-brutal-brand"
+                    : "btn-brutal-white"
+                }`}
+              >
+                Buat Jadwal
+              </button>
+              <button
+                type="button"
+                aria-pressed={activeTab === "queue"}
+                onClick={() => setActiveTab("queue")}
+                className={`btn-brutal text-xs sm:text-sm ${
+                  activeTab === "queue"
+                    ? "btn-brutal-brand"
+                    : "btn-brutal-white"
+                }`}
+              >
+                Antrean Jadwal ({schedules.length})
+              </button>
+              <button
+                type="button"
+                aria-pressed={activeTab === "calendar"}
+                onClick={() => setActiveTab("calendar")}
+                className={`btn-brutal text-xs sm:text-sm ${
+                  activeTab === "calendar"
+                    ? "btn-brutal-brand"
+                    : "btn-brutal-white"
+                }`}
+              >
+                Kalender MagangHub
+              </button>
+            </nav>
+
+            {activeTab === "create" && (
+              <section className="card-brutal p-5 sm:p-7">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-5 pb-4 border-b-2 border-ink/15">
+                  <div>
+                    <h2 className="text-xl sm:text-2xl">Atur Jadwal</h2>
+                    <p className="text-xs text-muted mt-0.5">
+                      Pilih tanggal dan jam eksekusi di kiri, lalu isi atau
+                      buat draft laporan harian di kanan.
+                    </p>
+                  </div>
                   <div className="flex gap-1.5">
                     <button
                       type="button"
@@ -752,8 +803,9 @@ export default function HomePage() {
 
                 <form
                   onSubmit={handleSaveSchedule}
-                  className="flex flex-col gap-4"
+                  className="grid grid-cols-1 lg:grid-cols-12 gap-6"
                 >
+                  <div className="lg:col-span-5 space-y-4">
                   {mode === "single" ? (
                     <div>
                       <label
@@ -964,10 +1016,12 @@ export default function HomePage() {
                       </button>
                     </div>
                   </div>
+                </div>
 
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <label
+                <div className="lg:col-span-7 flex flex-col gap-4">
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <label
                         htmlFor="activity-log"
                         className="font-mono text-xs font-bold uppercase"
                       >
@@ -1046,17 +1100,20 @@ export default function HomePage() {
                     </p>
                   )}
 
-                  <button
-                    type="submit"
-                    disabled={savingSchedule}
-                    className="btn-brutal w-full"
-                  >
-                    {savingSchedule ? "Menyimpan..." : "Simpan Jadwal"}
-                  </button>
+                    <button
+                      type="submit"
+                      disabled={savingSchedule}
+                      className="btn-brutal btn-brutal-lime w-full mt-auto"
+                    >
+                      {savingSchedule ? "Menyimpan..." : "Simpan Jadwal"}
+                    </button>
+                  </div>
                 </form>
               </section>
+            )}
 
-              <section className="card-brutal p-5 sm:p-6 lg:col-span-7 flex flex-col">
+            {activeTab === "queue" && (
+              <section className="card-brutal p-5 sm:p-6 flex flex-col">
                 <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                   <h2 className="text-xl sm:text-2xl">
                     Daftar Jadwal ({filteredSchedules.length})
@@ -1084,12 +1141,12 @@ export default function HomePage() {
                       Belum ada jadwal pada filter {filter}.
                     </p>
                     <p className="text-xs text-muted">
-                      Gunakan form di samping untuk menjadwalkan 1 hari, 1
+                      Gunakan tab Buat Jadwal untuk menjadwalkan 1 hari, 1
                       minggu, atau 1 bulan sekaligus.
                     </p>
                   </div>
                 ) : (
-                  <ul className="flex flex-col gap-2.5 flex-1 max-h-[560px] overflow-y-auto pr-1">
+                  <ul className="flex flex-col gap-2.5 flex-1 max-h-[640px] overflow-y-auto pr-1">
                     {filteredSchedules.map((item) => {
                       const isExpanded = expandedDate === item.date;
                       return (
@@ -1183,9 +1240,10 @@ export default function HomePage() {
                   </ul>
                 )}
               </section>
-            </div>
+            )}
 
-            <section className="card-brutal p-5 sm:p-6">
+            {activeTab === "calendar" && (
+              <section className="card-brutal p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <div>
                   <h2 className="text-xl sm:text-2xl">
@@ -1426,7 +1484,8 @@ export default function HomePage() {
                   )}
                 </div>
               )}
-            </section>
+              </section>
+            )}
           </div>
         )}
       </main>
