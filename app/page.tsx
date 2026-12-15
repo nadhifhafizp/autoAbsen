@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PwaInstallButton } from "@/components/PwaInstallButton";
+import { TutorialModal } from "@/components/TutorialModal";
 
 interface UserInfo {
   participant_id: string;
@@ -543,7 +544,7 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
             {user && (
               <span
                 className={`chip-brutal ${user.token_status === "ACTIVE" ? "bg-lime" : "bg-pink"
@@ -552,6 +553,7 @@ export default function HomePage() {
                 {user.token_status}
               </span>
             )}
+            <TutorialModal />
             <PwaInstallButton />
           </div>
         </div>
