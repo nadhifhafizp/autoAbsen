@@ -8,31 +8,28 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Belum terhubung." }, { status: 401 });
     }
 
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) {
       return NextResponse.json(
-        { error: "GEMINI_API_KEY belum dikonfigurasi di server." },
-        { status: 503 },
+        { error: "GEMINI_API_KEY belum diset di environment server." },
+        { status: 500 },
       );
     }
 
     const body = (await req.json()) as { topic?: unknown };
     const topic = typeof body.topic === "string" ? body.topic.trim() : "";
-    if (topic.length < 3) {
+    if (topic.length < 5) {
       return NextResponse.json(
-        { error: "Masukkan topik atau ringkasan kegiatan minimal 3 karakter." },
+        { error: "Masukkan topik atau ringkasan kegiatan minimal 5 karakter." },
         { status: 400 },
       );
     }
 
     const prompt = [
-      "Kamu adalah asisten penulis laporan harian magang (logbook MagangHub Kemnaker) dalam Bahasa Indonesia yang natural, profesional, dan spesifik.",
-      `Topik kegiatan hari ini: "${topic}".`,
-      "Buat 3 field JSON: activity_log, lesson_learned, dan obstacles.",
-      "Syarat wajib:",
-      "- Setiap field HARUS sepanjang 140 sampai 280 karakter (minimal mutlak 110 karakter).",
-      "- Jangan pakai tanda em-dash (—) atau bullet list.",
-      "- Untuk obstacles, tulis kendala teknis/operasional kecil yang realistis atau penyesuaian koordinasi yang dapat diatasi.",
+      "Kamu adalah asisten penulis laporan harian magang (Monev MagangHub Kemnaker).",
+      `Buatkan draf laporan harian dalam bahasa Indonesia yang natural, spesifik, dan profesional berdasarkan topik berikut: "${topic}".`,
+      "Kembalikan HANYA JSON dengan 3 field string: activity_log, lesson_learned, obstacles.",
+      "Syarat wajib: SETIAP field (activity_log, lesson_learned, dan obstacles) harus memiliki panjang minimal 150 karakter dan maksimal 350 karakter, tanpa bullet point, tanpa emoji.",
     ].join("\n");
 
     const res = await fetch(
@@ -44,49 +41,52 @@ export async function POST(req: Request) {
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: {
             responseMimeType: "application/json",
-            responseSchema: {
-              type: "OBJECT",
-              properties: {
-                activity_log: { type: "STRING" },
-                lesson_learned: { type: "STRING" },
-                obstacles: { type: "STRING" },
-              },
-              required: ["activity_log", "lesson_learned", "obstacles"],
-            },
+            temperature: 0.7,
           },
         }),
       },
     );
 
-    const data = await res.json();
-    if (!res.ok) {
-      const msg =
-        data?.error?.message || `Gemini API error HTTP ${res.status}`;
-      return NextResponse.json({ error: msg }, { status: 502 });
-    }
+    const data = (await res.json()) as {
+      error?: { message?: string };
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string }> };
+      }>;
+    };
 
-    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (typeof rawText !== "string") {
+    if (!res.ok) {
       return NextResponse.json(
-        { error: "Respons Gemini tidak berisi teks JSON." },
+        {
+          error:
+            data.error?.message ||
+            `Gemini API mengembalikan status ${res.status}.`,
+        },
         { status: 502 },
       );
     }
 
+    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
     const parsed = JSON.parse(rawText) as {
-      activity_log?: unknown;
-      lesson_learned?: unknown;
-      obstacles?: unknown;
+      activity_log?: string;
+      lesson_learned?: string;
+      obstacles?: string;
     };
 
+    if (!parsed.activity_log || !parsed.lesson_learned || !parsed.obstacles) {
+      return NextResponse.json(
+        { error: "Output AI tidak lengkap, silakan coba lagi." },
+        { status: 502 },
+      );
+    }
+
     return NextResponse.json({
-      activity_log: String(parsed.activity_log ?? "").trim(),
-      lesson_learned: String(parsed.lesson_learned ?? "").trim(),
-      obstacles: String(parsed.obstacles ?? "").trim(),
+      activity_log: parsed.activity_log.trim(),
+      lesson_learned: parsed.lesson_learned.trim(),
+      obstacles: parsed.obstacles.trim(),
     });
   } catch (err) {
     const message =
-      err instanceof Error ? err.message : "Gagal membuat draft otomatis.";
+      err instanceof Error ? err.message : "Gagal membuat draf dengan AI.";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

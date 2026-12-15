@@ -162,8 +162,8 @@ export default function HomePage() {
   const [activityLog, setActivityLog] = useState("");
   const [lessonLearned, setLessonLearned] = useState("");
   const [obstacles, setObstacles] = useState("");
-  const [topicInput, setTopicInput] = useState("");
-  const [generatingDraft, setGeneratingDraft] = useState(false);
+  const [aiTopic, setAiTopic] = useState("");
+  const [generatingAi, setGeneratingAi] = useState(false);
   const [savingSchedule, setSavingSchedule] = useState(false);
   const [runningNow, setRunningNow] = useState(false);
   const [scheduleMsg, setScheduleMsg] = useState<string | null>(null);
@@ -320,21 +320,21 @@ export default function HomePage() {
       const payload =
         mode === "single"
           ? {
-              date: singleDate,
-              activity_log: activityLog,
-              lesson_learned: lessonLearned,
-              obstacles,
-              ...timePayload,
-            }
+            date: singleDate,
+            activity_log: activityLog,
+            lesson_learned: lessonLearned,
+            obstacles,
+            ...timePayload,
+          }
           : {
-              start_date: startDate,
-              end_date: endDate,
-              skip_weekends: skipWeekends,
-              activity_log: activityLog,
-              lesson_learned: lessonLearned,
-              obstacles,
-              ...timePayload,
-            };
+            start_date: startDate,
+            end_date: endDate,
+            skip_weekends: skipWeekends,
+            activity_log: activityLog,
+            lesson_learned: lessonLearned,
+            obstacles,
+            ...timePayload,
+          };
 
       const res = await fetch("/api/schedules", {
         method: "POST",
@@ -357,31 +357,27 @@ export default function HomePage() {
     }
   }
 
-  async function handleGenerateDraft() {
-    if (topicInput.trim().length < 3) {
-      setScheduleMsg("Isi topik singkat minimal 3 karakter untuk generate AI.");
-      return;
-    }
-    setGeneratingDraft(true);
+  async function handleGenerateAi() {
+    setGeneratingAi(true);
     setScheduleMsg(null);
     try {
       const res = await fetch("/api/generate-log", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ topic: topicInput }),
+        body: JSON.stringify({ topic: aiTopic }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Gagal membuat draft AI.");
+      if (!res.ok) throw new Error(data.error || "Gagal membuat draf AI.");
       setActivityLog(data.activity_log ?? "");
       setLessonLearned(data.lesson_learned ?? "");
       setObstacles(data.obstacles ?? "");
-      setScheduleMsg("Draft logbook berhasil diisi otomatis oleh AI. Silakan cek lalu Simpan Jadwal.");
+      setScheduleMsg("Draf AI berhasil dibuat. Cek isian lalu klik Simpan Jadwal.");
     } catch (err) {
       setScheduleMsg(
-        err instanceof Error ? err.message : "Gagal membuat draft otomatis.",
+        err instanceof Error ? err.message : "Gagal membuat draf AI.",
       );
     } finally {
-      setGeneratingDraft(false);
+      setGeneratingAi(false);
     }
   }
 
@@ -437,9 +433,9 @@ export default function HomePage() {
         if (data.user) setUser(data.user);
         if (!res.ok) throw new Error(data.error || "Gagal memuat riwayat.");
         setHistoryRows(data.rows ?? []);
-      if (Array.isArray(data.holidays)) {
-        setHolidays(data.holidays);
-      }
+        if (Array.isArray(data.holidays)) {
+          setHolidays(data.holidays);
+        }
         if (Array.isArray(data.periods) && data.periods.length > 0) {
           setPeriods(data.periods);
           if (
@@ -537,9 +533,8 @@ export default function HomePage() {
           <div className="flex items-center gap-2 shrink-0">
             {user && (
               <span
-                className={`chip-brutal ${
-                  user.token_status === "ACTIVE" ? "bg-lime" : "bg-pink"
-                }`}
+                className={`chip-brutal ${user.token_status === "ACTIVE" ? "bg-lime" : "bg-pink"
+                  }`}
               >
                 {user.token_status}
               </span>
@@ -739,18 +734,16 @@ export default function HomePage() {
                     <button
                       type="button"
                       onClick={() => setMode("range")}
-                      className={`btn-brutal !min-h-[44px] !px-3 !py-1 text-xs ${
-                        mode === "range" ? "" : "btn-brutal-white"
-                      }`}
+                      className={`btn-brutal !min-h-[44px] !px-3 !py-1 text-xs ${mode === "range" ? "" : "btn-brutal-white"
+                        }`}
                     >
                       Mingguan / Bulanan
                     </button>
                     <button
                       type="button"
                       onClick={() => setMode("single")}
-                      className={`btn-brutal !min-h-[44px] !px-3 !py-1 text-xs ${
-                        mode === "single" ? "" : "btn-brutal-white"
-                      }`}
+                      className={`btn-brutal !min-h-[44px] !px-3 !py-1 text-xs ${mode === "single" ? "" : "btn-brutal-white"
+                        }`}
                     >
                       1 Hari
                     </button>
@@ -855,18 +848,16 @@ export default function HomePage() {
                         <button
                           type="button"
                           onClick={() => setTimeMode("random")}
-                          className={`chip-brutal cursor-pointer min-h-[32px] ${
-                            timeMode === "random" ? "bg-lime" : "bg-white"
-                          }`}
+                          className={`chip-brutal cursor-pointer min-h-[32px] ${timeMode === "random" ? "bg-lime" : "bg-white"
+                            }`}
                         >
                           Jam Acak
                         </button>
                         <button
                           type="button"
                           onClick={() => setTimeMode("fixed")}
-                          className={`chip-brutal cursor-pointer min-h-[32px] ${
-                            timeMode === "fixed" ? "bg-lime" : "bg-white"
-                          }`}
+                          className={`chip-brutal cursor-pointer min-h-[32px] ${timeMode === "fixed" ? "bg-lime" : "bg-white"
+                            }`}
                         >
                           Jam Tetap
                         </button>
@@ -947,29 +938,29 @@ export default function HomePage() {
                     )}
                   </div>
 
-                  <div className="rounded-xl border-2 border-ink bg-brand-tint/60 p-3">
+                  <div>
                     <label
                       htmlFor="ai-topic"
                       className="block font-mono text-xs font-bold uppercase mb-1.5"
                     >
-                      Draft Otomatis AI (Opsional)
+                      Topik Singkat (Isi Otomatis AI)
                     </label>
                     <div className="flex items-center gap-2">
                       <input
                         id="ai-topic"
                         type="text"
-                        value={topicInput}
-                        onChange={(e) => setTopicInput(e.target.value)}
-                        placeholder="Misal: olah data Excel & revisi dokumen PAD..."
+                        value={aiTopic}
+                        onChange={(e) => setAiTopic(e.target.value)}
+                        placeholder="Contoh: Olah data defect Excel & revisi PAD..."
                         className="input-brutal text-xs flex-1"
                       />
                       <button
                         type="button"
-                        onClick={handleGenerateDraft}
-                        disabled={generatingDraft}
+                        onClick={handleGenerateAi}
+                        disabled={generatingAi}
                         className="btn-brutal btn-brutal-brand text-xs shrink-0"
                       >
-                        {generatingDraft ? "Membuat..." : "Isi Otomatis"}
+                        {generatingAi ? "Membuat..." : "Buat Draft AI"}
                       </button>
                     </div>
                   </div>
@@ -1077,9 +1068,8 @@ export default function HomePage() {
                           key={tab}
                           type="button"
                           onClick={() => setFilter(tab)}
-                          className={`btn-brutal !min-h-[44px] !px-3 !py-1 text-xs ${
-                            filter === tab ? "btn-brutal-brand" : "btn-brutal-white"
-                          }`}
+                          className={`btn-brutal !min-h-[44px] !px-3 !py-1 text-xs ${filter === tab ? "btn-brutal-brand" : "btn-brutal-white"
+                            }`}
                         >
                           {tab}
                         </button>
@@ -1113,9 +1103,8 @@ export default function HomePage() {
                                 {item.date}
                               </span>
                               <span
-                                className={`chip-brutal ${
-                                  STATUS_STYLE[item.status]
-                                }`}
+                                className={`chip-brutal ${STATUS_STYLE[item.status]
+                                  }`}
                               >
                                 {item.status}
                               </span>
@@ -1347,22 +1336,19 @@ export default function HomePage() {
                         key={dateStr}
                         type="button"
                         onClick={() => setSelectedHistoryDate(dateStr)}
-                        className={`min-h-[60px] p-1.5 border-b border-r border-ink/15 flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
-                          isHoliday ? "bg-paper" : "bg-white"
-                        } ${
-                          isSelected
+                        className={`min-h-[60px] p-1.5 border-b border-r border-ink/15 flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${isHoliday ? "bg-paper" : "bg-white"
+                          } ${isSelected
                             ? "ring-2 ring-inset ring-brand bg-brand-tint/40"
                             : "hover:bg-brand-tint/20"
-                        }`}
+                          }`}
                       >
                         <span
-                          className={`inline-flex h-7 w-7 items-center justify-center rounded-full font-mono text-xs font-bold ${
-                            isToday
-                              ? "bg-brand text-white"
-                              : isHoliday
-                                ? "text-muted"
-                                : "text-ink"
-                          }`}
+                          className={`inline-flex h-7 w-7 items-center justify-center rounded-full font-mono text-xs font-bold ${isToday
+                            ? "bg-brand text-white"
+                            : isHoliday
+                              ? "text-muted"
+                              : "text-ink"
+                            }`}
                         >
                           {dayNum}
                         </span>
@@ -1399,13 +1385,12 @@ export default function HomePage() {
                             selectedRow.status}
                         </span>
                         <span
-                          className={`chip-brutal ${
-                            selectedRow.approval_status === "APPROVED"
-                              ? "bg-lime"
-                              : selectedRow.approval_status === "SUBMITTED"
-                                ? "bg-yellow"
-                                : "bg-pink"
-                          }`}
+                          className={`chip-brutal ${selectedRow.approval_status === "APPROVED"
+                            ? "bg-lime"
+                            : selectedRow.approval_status === "SUBMITTED"
+                              ? "bg-yellow"
+                              : "bg-pink"
+                            }`}
                         >
                           {selectedRow.approval_status}
                         </span>
