@@ -169,6 +169,7 @@ export default function HomePage() {
   const [filter, setFilter] = useState<"ALL" | ScheduleItem["status"]>("ALL");
   const [expandedDate, setExpandedDate] = useState<string | null>(null);
   const [historyRows, setHistoryRows] = useState<MonevHistoryRow[]>([]);
+  const [holidays, setHolidays] = useState<Array<{ date: string; name: string }>>([]);
   const [periods, setPeriods] = useState<PeriodInfo[]>([]);
   const [activePeriodIdx, setActivePeriodIdx] = useState(-1);
   const [offDays, setOffDays] = useState<string[]>(["SATURDAY", "SUNDAY"]);
@@ -406,6 +407,9 @@ export default function HomePage() {
         if (data.user) setUser(data.user);
         if (!res.ok) throw new Error(data.error || "Gagal memuat riwayat.");
         setHistoryRows(data.rows ?? []);
+      if (Array.isArray(data.holidays)) {
+        setHolidays(data.holidays);
+      }
         if (Array.isArray(data.periods) && data.periods.length > 0) {
           setPeriods(data.periods);
           if (
@@ -450,6 +454,12 @@ export default function HomePage() {
     return map;
   }, [historyRows]);
 
+  const holidayMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const h of holidays) map.set(h.date, h.name);
+    return map;
+  }, [holidays]);
+
   const currentPeriod =
     activePeriodIdx >= 0 ? periods[activePeriodIdx] ?? null : null;
 
@@ -467,6 +477,9 @@ export default function HomePage() {
   );
   const selectedRow = selectedHistoryDate
     ? historyMap.get(selectedHistoryDate) ?? null
+    : null;
+  const selectedHolidayName = selectedHistoryDate
+    ? holidayMap.get(selectedHistoryDate) ?? null
     : null;
 
   const filteredSchedules = schedules.filter((item) =>
@@ -1244,13 +1257,14 @@ export default function HomePage() {
                     const dayNum = Number(dateStr.slice(8, 10));
                     const dayName =
                       DAY_INDEX_TO_NAME[new Date(`${dateStr}T00:00:00Z`).getUTCDay()];
-                    const isWeekend = offDays.includes(dayName);
+                    const isHoliday =
+                      offDays.includes(dayName) || holidayMap.has(dateStr);
                     const isToday = dateStr === todayWib;
                     const isSelected = dateStr === selectedHistoryDate;
                     const row = historyMap.get(dateStr);
 
-                    let symbol = isWeekend ? "■" : "○";
-                    let symbolColor = isWeekend ? "text-ink/70" : "text-muted";
+                    let symbol = isHoliday ? "■" : "○";
+                    let symbolColor = isHoliday ? "text-ink/70" : "text-muted";
 
                     if (row) {
                       if (row.approval_status === "APPROVED") {
@@ -1277,7 +1291,7 @@ export default function HomePage() {
                         type="button"
                         onClick={() => setSelectedHistoryDate(dateStr)}
                         className={`min-h-[60px] p-1.5 border-b border-r border-ink/15 flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
-                          isWeekend ? "bg-paper" : "bg-white"
+                          isHoliday ? "bg-paper" : "bg-white"
                         } ${
                           isSelected
                             ? "ring-2 ring-inset ring-brand bg-brand-tint/40"
@@ -1288,7 +1302,7 @@ export default function HomePage() {
                           className={`inline-flex h-7 w-7 items-center justify-center rounded-full font-mono text-xs font-bold ${
                             isToday
                               ? "bg-brand text-white"
-                              : isWeekend
+                              : isHoliday
                                 ? "text-muted"
                                 : "text-ink"
                           }`}
@@ -1341,9 +1355,11 @@ export default function HomePage() {
                       </div>
                     ) : (
                       <span className="font-mono text-muted">
-                        {historyFetchedAt
-                          ? "Belum ada catatan presensi di tanggal ini."
-                          : "Klik 'Muat Kalender' untuk mengambil data."}
+                        {selectedHolidayName
+                          ? `Hari Libur: ${selectedHolidayName}`
+                          : historyFetchedAt
+                            ? "Belum ada catatan presensi di tanggal ini."
+                            : "Klik 'Muat Kalender' untuk mengambil data."}
                       </span>
                     )}
                   </div>

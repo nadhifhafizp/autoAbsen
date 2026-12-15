@@ -67,6 +67,16 @@ export function fetchMonevHistory(
   options?: { startDate?: string; endDate?: string; fetchImpl?: typeof fetch },
 ): Promise<MonevHistoryRow[]>;
 
+export interface MonevHoliday {
+  date: string;
+  name: string;
+}
+
+export function fetchMonevHolidays(
+  accessToken: string,
+  options?: { fetchImpl?: typeof fetch },
+): Promise<MonevHoliday[]>;
+
 export function loginWithSiapkerja(
   username: string,
   password: string,

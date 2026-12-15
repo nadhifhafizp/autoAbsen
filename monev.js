@@ -292,6 +292,35 @@ export async function fetchMonevHistory(
   return [...rowsByDate.values()].sort((a, b) => b.date.localeCompare(a.date));
 }
 
+export async function fetchMonevHolidays(accessToken, { fetchImpl = fetch } = {}) {
+  const authHeaders = { Authorization: `Bearer ${accessToken}` };
+  const holidays = [];
+  let page = 1;
+  let total = 0;
+
+  do {
+    const res = await request(`/holidays?page=${page}&limit=100`, {
+      method: "GET",
+      headers: authHeaders,
+      fetchImpl,
+    });
+    const list = Array.isArray(res?.data?.data) ? res.data.data : [];
+    total = Number(res?.data?.total ?? list.length);
+    for (const h of list) {
+      const rawDate = h?.date ?? h?.holiday_date ?? h?.start_date;
+      if (typeof rawDate === "string" && rawDate.length >= 10) {
+        holidays.push({
+          date: rawDate.slice(0, 10),
+          name: String(h?.name ?? h?.title ?? h?.description ?? "Hari Libur"),
+        });
+      }
+    }
+    page += 1;
+  } while (holidays.length < total && page <= 10);
+
+  return holidays;
+}
+
 function mergeCookies(jar, headers) {
   const raw =
     typeof headers?.getSetCookie === "function"

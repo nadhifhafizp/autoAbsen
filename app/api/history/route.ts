@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   MonevApiError,
   fetchMonevHistory,
+  fetchMonevHolidays,
   getMe,
   getWibDate,
   refreshSession,
@@ -133,12 +134,13 @@ export async function GET(req: Request) {
     const startDate = requestedStart ?? activePeriod?.start;
     const endDate = requestedEnd ?? activePeriod?.end;
 
-    const rows = await fetchMonevHistory(accessToken, uid, {
-      startDate,
-      endDate,
-    });
+    const [rows, holidays] = await Promise.all([
+      fetchMonevHistory(accessToken, uid, { startDate, endDate }),
+      fetchMonevHolidays(accessToken).catch(() => []),
+    ]);
     return NextResponse.json({
       rows,
+      holidays,
       periods,
       active_period_index: activePeriodIndex,
       off_days: offDays,
