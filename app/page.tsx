@@ -997,20 +997,20 @@ export default function HomePage() {
                     >
                       Topik Singkat (Isi Otomatis AI)
                     </label>
-                    <div className="flex items-center gap-2">
-                      <input
+                    <div className="space-y-2.5">
+                      <textarea
                         id="ai-topic"
-                        type="text"
+                        rows={3}
                         value={aiTopic}
                         onChange={(e) => setAiTopic(e.target.value)}
-                        placeholder="Contoh: Olah data defect Excel & revisi PAD..."
-                        className="input-brutal text-xs flex-1"
+                        placeholder="Contoh: Olah data defect Excel, koordinasi tim produksi, dan revisi dokumen PAD..."
+                        className="input-brutal text-sm w-full"
                       />
                       <button
                         type="button"
                         onClick={handleGenerateAi}
                         disabled={generatingAi}
-                        className="btn-brutal btn-brutal-brand text-xs shrink-0"
+                        className="btn-brutal btn-brutal-brand w-full text-xs"
                       >
                         {generatingAi ? "Membuat..." : "Buat Draft AI"}
                       </button>
