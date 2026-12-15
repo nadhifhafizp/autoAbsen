@@ -4,7 +4,7 @@ export async function sendStatusEmail(params: {
   to?: string | null;
   fullName?: string | null;
   date: string;
-  status: "SUBMITTED" | "FAILED" | "EXPIRED";
+  status: "SUBMITTED" | "FAILED" | "EXPIRED" | "LATE_PENDING";
   detail?: string;
   throwOnError?: boolean;
 }): Promise<void> {
@@ -18,12 +18,14 @@ export async function sendStatusEmail(params: {
     SUBMITTED: `[AutoAbsen] Absen & Logbook ${params.date} Berhasil`,
     FAILED: `[AutoAbsen] Gagal Submit ${params.date}`,
     EXPIRED: `[AutoAbsen] Sesi MagangHub Kedaluwarsa`,
+    LATE_PENDING: `[AutoAbsen] Peringatan: Absen ${params.date} Belum Terkirim`,
   };
 
   const bodyMap = {
     SUBMITTED: `Halo ${name},\n\nKehadiran dan laporan harian untuk tanggal ${params.date} berhasil dikirim otomatis ke Monev MagangHub.`,
     FAILED: `Halo ${name},\n\nPengiriman otomatis untuk tanggal ${params.date} gagal.\nDetail: ${params.detail || "Tidak diketahui"}\n\nSilakan cek dashboard AutoAbsen.`,
     EXPIRED: `Halo ${name},\n\nSesi MagangHub Anda kedaluwarsa (401) saat cron berjalan pada ${params.date}. Silakan buka dashboard AutoAbsen dan masuk ulang dengan akun SIAPkerja.`,
+    LATE_PENDING: `Halo ${name},\n\nAbsen hari ini belum terkirim, segera cek atau isi manual sebelum batas 23:59 WIB`,
   };
 
   const brevoKey = process.env.BREVO_API_KEY;

@@ -23,6 +23,7 @@ export interface ScheduleItem {
   lesson_learned: string;
   obstacles: string;
   target_time?: string;
+  late_notified?: boolean;
   status: ScheduleStatus;
   submitted_at: string | null;
   last_error: string | null;

@@ -59,7 +59,7 @@ async function handleCron(req: Request) {
 
   for (const uid of userIds) {
     const user = await getUser(uid);
-    if (!user || user.token_status !== "ACTIVE") continue;
+    if (!user) continue;
 
     const schedules = await getSchedules(uid);
     const entry = schedules[today];
@@ -69,104 +69,121 @@ async function handleCron(req: Request) {
       entry.target_time ??
       user.submit_time ??
       `${String(user.submit_hour).padStart(2, "0")}:00`;
-    if (!force && currentTime < targetTime) continue;
 
-    // Anti-rate-limit jitter (3-8s) between consecutive user submissions.
-    if (processedCount > 0) {
-      const jitterMs = 3000 + Math.floor(Math.random() * 5000);
-      await sleep(jitterMs);
-    }
-    processedCount += 1;
+    let stillPending = true;
 
-    let accessToken: string;
-    try {
-      const refreshed = await refreshSession(user.refresh_token);
-      accessToken = refreshed.accessToken;
-      user.refresh_token = refreshed.refreshToken;
-      user.updated_at = new Date().toISOString();
-      await saveUser(user);
-    } catch (err) {
-      if (err instanceof MonevApiError && (err.status === 401 || err.status === 403)) {
-        user.token_status = "EXPIRED";
+    if (user.token_status === "ACTIVE" && (force || currentTime >= targetTime)) {
+      // Anti-rate-limit jitter (3-8s) between consecutive user submissions.
+      if (processedCount > 0) {
+        const jitterMs = 3000 + Math.floor(Math.random() * 5000);
+        await sleep(jitterMs);
+      }
+      processedCount += 1;
+
+      let accessToken: string | null = null;
+      try {
+        const refreshed = await refreshSession(user.refresh_token);
+        accessToken = refreshed.accessToken;
+        user.refresh_token = refreshed.refreshToken;
         user.updated_at = new Date().toISOString();
         await saveUser(user);
-        await sendStatusEmail({
-          to: user.notify_email,
-          fullName: user.full_name,
-          date: today,
-          status: "EXPIRED",
-        });
-        results.push({
-          participant_id: uid,
-          outcome: "EXPIRED",
-          detail: "Refresh token ditolak (401/403).",
-        });
-        continue;
+      } catch (err) {
+        if (err instanceof MonevApiError && (err.status === 401 || err.status === 403)) {
+          user.token_status = "EXPIRED";
+          user.updated_at = new Date().toISOString();
+          await saveUser(user);
+          await sendStatusEmail({
+            to: user.notify_email,
+            fullName: user.full_name,
+            date: today,
+            status: "EXPIRED",
+          });
+          results.push({
+            participant_id: uid,
+            outcome: "EXPIRED",
+            detail: "Refresh token ditolak (401/403).",
+          });
+        } else {
+          const detail = err instanceof Error ? err.message : "Refresh gagal";
+          results.push({ participant_id: uid, outcome: "ERROR", detail });
+        }
       }
-      const detail = err instanceof Error ? err.message : "Refresh gagal";
-      results.push({ participant_id: uid, outcome: "ERROR", detail });
-      continue;
+
+      if (accessToken) {
+        try {
+          const existing = await fetchMonevHistory(accessToken, uid, {
+            startDate: today,
+            endDate: today,
+          });
+          if (existing.length > 0) {
+            await updateScheduleItem(uid, {
+              ...entry,
+              status: "SUBMITTED",
+              submitted_at: entry.submitted_at ?? new Date().toISOString(),
+              last_error: "Sudah melakukan absen sebelumnya di MagangHub.",
+            });
+            results.push({
+              participant_id: uid,
+              outcome: "ALREADY_SUBMITTED",
+              detail: "Sudah melakukan absen; refresh token tetap diperbarui.",
+            });
+            stillPending = false;
+          } else {
+            const attendancePayload = buildAttendancePayload(uid, today, entry);
+            await submitAttendance(accessToken, attendancePayload);
+
+            if (PAYLOAD_DEFAULTS.separateDailyLog) {
+              const dailyLogPayload = buildDailyLogPayload(uid, today, entry);
+              await submitDailyLog(accessToken, dailyLogPayload);
+            }
+
+            const submittedAt = new Date().toISOString();
+            await updateScheduleItem(uid, {
+              ...entry,
+              status: "SUBMITTED",
+              submitted_at: submittedAt,
+              last_error: null,
+            });
+
+            await sendStatusEmail({
+              to: user.notify_email,
+              fullName: user.full_name,
+              date: today,
+              status: "SUBMITTED",
+            });
+
+            results.push({ participant_id: uid, outcome: "SUBMITTED" });
+            stillPending = false;
+          }
+        } catch (err) {
+          const detail = err instanceof Error ? err.message : "Submit gagal";
+          await updateScheduleItem(uid, {
+            ...entry,
+            status: "FAILED",
+            last_error: detail,
+          });
+          await sendStatusEmail({
+            to: user.notify_email,
+            fullName: user.full_name,
+            date: today,
+            status: "FAILED",
+            detail,
+          });
+          results.push({ participant_id: uid, outcome: "FAILED", detail });
+          stillPending = false;
+        }
+      }
     }
 
-    try {
-      const existing = await fetchMonevHistory(accessToken, uid, {
-        startDate: today,
-        endDate: today,
-      });
-      if (existing.length > 0) {
-        await updateScheduleItem(uid, {
-          ...entry,
-          status: "SUBMITTED",
-          submitted_at: entry.submitted_at ?? new Date().toISOString(),
-          last_error: "Sudah melakukan absen sebelumnya di MagangHub.",
-        });
-        results.push({
-          participant_id: uid,
-          outcome: "ALREADY_SUBMITTED",
-          detail: "Sudah melakukan absen; refresh token tetap diperbarui.",
-        });
-        continue;
-      }
-
-      const attendancePayload = buildAttendancePayload(uid, today, entry);
-      await submitAttendance(accessToken, attendancePayload);
-
-      if (PAYLOAD_DEFAULTS.separateDailyLog) {
-        const dailyLogPayload = buildDailyLogPayload(uid, today, entry);
-        await submitDailyLog(accessToken, dailyLogPayload);
-      }
-
-      const submittedAt = new Date().toISOString();
-      await updateScheduleItem(uid, {
-        ...entry,
-        status: "SUBMITTED",
-        submitted_at: submittedAt,
-        last_error: null,
-      });
-
+    if (stillPending && currentTime >= "21:00" && !entry.late_notified) {
       await sendStatusEmail({
         to: user.notify_email,
         fullName: user.full_name,
         date: today,
-        status: "SUBMITTED",
+        status: "LATE_PENDING",
       });
-
-      results.push({ participant_id: uid, outcome: "SUBMITTED" });
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : "Submit gagal";
-      await updateScheduleItem(uid, {
-        ...entry,
-        status: "FAILED",
-        last_error: detail,
-      });
-      await sendStatusEmail({
-        to: user.notify_email,
-        fullName: user.full_name,
-        date: today,
-        status: "FAILED",
-        detail,
-      });
-      results.push({ participant_id: uid, outcome: "FAILED", detail });
+      await updateScheduleItem(uid, { ...entry, late_notified: true });
+      results.push({ participant_id: uid, outcome: "LATE_REMINDER_SENT" });
     }
   }
 
