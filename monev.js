@@ -292,9 +292,16 @@ export async function fetchMonevHistory(
   return [...rowsByDate.values()].sort((a, b) => b.date.localeCompare(a.date));
 }
 
-export async function fetchMonevHolidays(accessToken, { fetchImpl = fetch } = {}) {
+function normRegionCode(v) {
+  return String(v || "").replace(/\./g, "").trim();
+}
+
+export async function fetchMonevHolidays(
+  accessToken,
+  { provinceCode = "", regencyCode = "", fetchImpl = fetch } = {},
+) {
   const authHeaders = { Authorization: `Bearer ${accessToken}` };
-  const holidays = [];
+  const rawHolidays = [];
   let page = 1;
   let total = 0;
 
@@ -306,19 +313,50 @@ export async function fetchMonevHolidays(accessToken, { fetchImpl = fetch } = {}
     });
     const list = Array.isArray(res?.data?.data) ? res.data.data : [];
     total = Number(res?.data?.total ?? list.length);
-    for (const h of list) {
-      const rawDate = h?.date ?? h?.holiday_date ?? h?.start_date;
-      if (typeof rawDate === "string" && rawDate.length >= 10) {
-        holidays.push({
-          date: rawDate.slice(0, 10),
-          name: String(h?.name ?? h?.title ?? h?.description ?? "Hari Libur"),
-        });
-      }
-    }
+    rawHolidays.push(...list);
     page += 1;
-  } while (holidays.length < total && page <= 10);
+  } while (rawHolidays.length < total && page <= 10);
 
-  return holidays;
+  const userProv = normRegionCode(provinceCode);
+  const userReg = normRegionCode(regencyCode);
+  const scopeRank = { NATIONAL: 1, PROVINCE: 2, REGENCY: 3 };
+  const typeRank = { NATIONAL: 1, REGIONAL: 2, FORCE_MAJEURE: 3 };
+
+  const byDate = new Map();
+  for (const h of rawHolidays) {
+    const scope = String(h?.scope || "NATIONAL").toUpperCase();
+    const matches =
+      scope === "NATIONAL"
+        ? true
+        : !userProv && !userReg
+          ? false
+          : scope === "PROVINCE"
+            ? Boolean(userProv && normRegionCode(h?.province_code) === userProv)
+            : Boolean(userReg && normRegionCode(h?.regency_code) === userReg);
+    if (!matches) continue;
+
+    const rawDate = h?.date ?? h?.holiday_date ?? h?.start_date;
+    if (typeof rawDate !== "string" || rawDate.length < 10) continue;
+    const date = rawDate.slice(0, 10);
+
+    const prev = byDate.get(date);
+    const sRank = scopeRank[scope] ?? 0;
+    const tRank = typeRank[String(h?.type || "").toUpperCase()] ?? 0;
+    if (
+      !prev ||
+      sRank > prev.sRank ||
+      (sRank === prev.sRank && tRank > prev.tRank)
+    ) {
+      byDate.set(date, {
+        date,
+        name: String(h?.name ?? h?.title ?? h?.description ?? "Hari Libur"),
+        sRank,
+        tRank,
+      });
+    }
+  }
+
+  return [...byDate.values()].map(({ date, name }) => ({ date, name }));
 }
 
 function mergeCookies(jar, headers) {

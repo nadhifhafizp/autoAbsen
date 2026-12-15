@@ -89,6 +89,8 @@ export async function GET(req: Request) {
 
     let periods: PeriodItem[] = [];
     let offDays: string[] = ["SATURDAY", "SUNDAY"];
+    let provinceCode = "";
+    let regencyCode = "";
 
     try {
       const me = await getMe(accessToken);
@@ -102,6 +104,12 @@ export async function GET(req: Request) {
         offDays = rawData.off_days.filter(
           (d): d is string => typeof d === "string",
         );
+      }
+      if (typeof rawData.internship_location_province_code === "string") {
+        provinceCode = rawData.internship_location_province_code;
+      }
+      if (typeof rawData.internship_location_regency_code === "string") {
+        regencyCode = rawData.internship_location_regency_code;
       }
     } catch {
       // Fallback to requested/current month bounds if /me metadata is unavailable.
@@ -136,7 +144,9 @@ export async function GET(req: Request) {
 
     const [rows, holidays] = await Promise.all([
       fetchMonevHistory(accessToken, uid, { startDate, endDate }),
-      fetchMonevHolidays(accessToken).catch(() => []),
+      fetchMonevHolidays(accessToken, { provinceCode, regencyCode }).catch(
+        () => [],
+      ),
     ]);
     return NextResponse.json({
       rows,

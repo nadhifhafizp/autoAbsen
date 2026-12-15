@@ -74,7 +74,11 @@ export interface MonevHoliday {
 
 export function fetchMonevHolidays(
   accessToken: string,
-  options?: { fetchImpl?: typeof fetch },
+  options?: {
+    provinceCode?: string;
+    regencyCode?: string;
+    fetchImpl?: typeof fetch;
+  },
 ): Promise<MonevHoliday[]>;
 
 export function loginWithSiapkerja(
