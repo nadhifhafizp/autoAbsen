@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-const LOGIN_TOUR_KEY = "autoabsen_spotlight_login_v1";
-const DASHBOARD_TOUR_KEY = "autoabsen_spotlight_dashboard_v1";
+const LOGIN_TOUR_KEY = "autoabsen_spotlight_login_v2";
+const DASHBOARD_TOUR_KEY = "autoabsen_spotlight_dashboard_v2";
 
 export interface TourViewConfig {
   tab?: "create" | "queue" | "calendar";
@@ -46,224 +46,72 @@ const LOGIN_STEPS: SpotlightStep[] = [
     selector: '[data-tour="login-submit"]',
     title: "Masuk dengan SIAPkerja",
     description:
-      "Isi Email/NIK dan Password akun SIAPkerja di atas, lalu klik tombol ini untuk menyambungkan akun MagangHub. Password aman tidak disimpan di server.",
-  },
-  {
-    id: "install-pwa",
-    selector: '[data-tour="install-pwa"]',
-    title: "Install PWA",
-    description:
-      "Pasang website ini ke layar utama HP atau komputer agar bisa dibuka cepat seperti aplikasi.",
-    optionalDom: true,
+      "Isi Email/NIK dan Password akun SIAPkerja di atas, lalu klik tombol ini untuk menyambungkan akun. Password aman tidak disimpan di server.",
   },
   {
     id: "open-tour",
     selector: '[data-tour="open-tour"]',
     title: "Tombol Panduan",
     description:
-      "Klik tombol ini kapan saja untuk mengulang panduan. Setelah Anda login nanti, sorotan panduan otomatis lanjut menjelaskan setiap tombol di dashboard satu per satu!",
+      "Klik tombol ini kapan saja untuk membuka ulang panduan singkat fitur utama.",
   },
 ];
 
 const DASHBOARD_STEPS: SpotlightStep[] = [
   {
-    id: "run-now",
-    selector: '[data-tour="run-now"]',
-    title: "Submit Hari Ini Sekarang",
-    description:
-      "Kirim absen dan laporan harian untuk tanggal hari ini detik itu juga secara manual, tanpa perlu menunggu jadwal jam otomatis.",
-    view: { tab: "create", mode: "range", timeMode: "random" },
-  },
-  {
-    id: "logout",
-    selector: '[data-tour="logout"]',
-    title: "Keluar Sesi",
-    description:
-      "Keluar dari akun pada browser perangkat ini. Jadwal absen otomatis yang sudah tersimpan di cloud tetap berjalan normal.",
-    view: { tab: "create" },
-  },
-  {
-    id: "tab-create",
-    selector: '[data-tour="tab-create"]',
-    title: "Tab Buat Jadwal",
-    description:
-      "Membuka halaman pembuatan jadwal untuk memilih tanggal, jam absen, dan mengisi laporan harian.",
-    view: { tab: "create" },
-  },
-  {
     id: "mode-range",
     selector: '[data-tour="mode-range"]',
-    title: "Tombol Mingguan / Bulanan",
+    title: "Pilih Rentang Tanggal / 1 Hari",
     description:
-      "Mode untuk menjadwalkan absen banyak hari sekaligus dalam satu rentang tanggal (maksimal 45 hari kerja).",
-    view: { tab: "create", mode: "range" },
-  },
-  {
-    id: "mode-single",
-    selector: '[data-tour="mode-single"]',
-    title: "Tombol 1 Hari",
-    description:
-      "Mode untuk membuat atau mengubah jadwal absen pada satu tanggal tertentu saja.",
-    view: { tab: "create", mode: "range" },
-  },
-  {
-    id: "skip-weekends",
-    selector: '[data-tour="skip-weekends"]',
-    title: "Lewati Sabtu & Minggu",
-    description:
-      "Centang pilihan ini agar hari Sabtu dan Minggu otomatis dilewati saat menjadwalkan rentang tanggal.",
-    view: { tab: "create", mode: "range" },
-  },
-  {
-    id: "preset-5d",
-    selector: '[data-tour="preset-5d"]',
-    title: "Pintasan +5 Hari",
-    description:
-      "Mengatur tanggal akhir secara cepat menjadi 5 hari ke depan dari tanggal mulai.",
-    view: { tab: "create", mode: "range" },
-  },
-  {
-    id: "preset-30d",
-    selector: '[data-tour="preset-30d"]',
-    title: "Pintasan +30 Hari",
-    description:
-      "Mengatur tanggal akhir secara cepat menjadi 30 hari ke depan dari tanggal mulai.",
-    view: { tab: "create", mode: "range" },
+      "Jadwalkan absen sekaligus untuk seminggu atau sebulan ke depan (bisa otomatis lewati Sabtu & Minggu), atau pilih 1 Hari saja.",
+    view: { tab: "create", mode: "range", timeMode: "random" },
   },
   {
     id: "time-random",
     selector: '[data-tour="time-random"]',
-    title: "Mode Jam Acak",
+    title: "Atur Jam Acak / Jam Tetap",
     description:
-      "Mengacak jam pengiriman absen setiap hari di dalam rentang jam pilihan Anda (misalnya 16:00 sampai 18:00 WIB) agar terlihat natural.",
-    view: { tab: "create", timeMode: "random" },
-  },
-  {
-    id: "time-fixed",
-    selector: '[data-tour="time-fixed"]',
-    title: "Mode Jam Tetap",
-    description:
-      "Mengirim absen otomatis di satu jam yang sama persis setiap harinya.",
-    view: { tab: "create", timeMode: "fixed" },
-  },
-  {
-    id: "update-time",
-    selector: '[data-tour="update-time"]',
-    title: "Tombol Update Jam",
-    description:
-      "Menyimpan perubahan jam eksekusi default akun pada mode Jam Tetap tanpa harus membuat jadwal baru.",
-    view: { tab: "create", timeMode: "fixed" },
+      "Gunakan Jam Acak (misalnya 16:00 sampai 18:00 WIB) agar waktu absen berubah natural setiap hari, atau pilih Jam Tetap.",
+    view: { tab: "create", mode: "range", timeMode: "random" },
   },
   {
     id: "generate-ai",
     selector: '[data-tour="generate-ai"]',
-    title: "Tombol Buat Draft AI",
+    title: "Buat Draft Laporan AI",
     description:
-      "Ketik ringkasan kegiatan di kotak Topik Singkat di atasnya, lalu klik tombol ini agar AI membuatkan 3 kolom laporan minimal 100 karakter secara otomatis.",
-    view: { tab: "create", timeMode: "random" },
+      "Ketik ringkasan kegiatan singkat di kotak atasnya, lalu klik tombol ini agar AI mengisi otomatis 3 kolom laporan minimal 100 karakter.",
+    view: { tab: "create" },
   },
   {
     id: "save-schedule",
     selector: '[data-tour="save-schedule"]',
-    title: "Tombol Simpan Jadwal",
+    title: "Simpan Jadwal Otomatis",
     description:
-      "Menyimpan jadwal beserta laporan ke server cloud. Setelah disimpan, absen berjalan otomatis meski browser atau HP Anda mati.",
+      "Simpan jadwal ke server cloud. Setelah disimpan, absen tetap terkirim otomatis sesuai jam WIB meski browser atau HP mati.",
+    view: { tab: "create" },
+  },
+  {
+    id: "run-now",
+    selector: '[data-tour="run-now"]',
+    title: "Submit Hari Ini Sekarang",
+    description:
+      "Butuh absen detik ini juga? Klik tombol ini untuk langsung mengirim jadwal hari ini tanpa menunggu jam otomatis.",
     view: { tab: "create" },
   },
   {
     id: "tab-queue",
     selector: '[data-tour="tab-queue"]',
-    title: "Tab Antrean Jadwal",
+    title: "Antrean Jadwal",
     description:
-      "Membuka halaman daftar seluruh jadwal absen yang sudah dibuat beserta status pengirimannya.",
+      "Pantau status pengiriman semua jadwal (PENDING, SUBMITTED, FAILED), lihat detail laporan, atau hapus jadwal.",
     view: { tab: "queue", filter: "ALL" },
-  },
-  {
-    id: "queue-filters",
-    selector: '[data-tour="queue-filters"]',
-    title: "Tombol Filter Status",
-    description:
-      "Menyaring antrean berdasarkan status: ALL (semua), PENDING (menunggu jam kirim), SUBMITTED (berhasil terkirim), atau FAILED (gagal).",
-    view: { tab: "queue", filter: "ALL" },
-  },
-  {
-    id: "queue-detail",
-    selector: '[data-tour="queue-detail"]',
-    title: "Tombol Detail / Tutup",
-    description:
-      "Membuka atau menutup tampilan lengkap isi laporan harian (Aktivitas, Pembelajaran, Kendala) pada jadwal tersebut.",
-    view: { tab: "queue", filter: "ALL" },
-    requiresSchedules: true,
-  },
-  {
-    id: "queue-delete",
-    selector: '[data-tour="queue-delete"]',
-    title: "Tombol Hapus",
-    description: "Menghapus jadwal tanggal tersebut dari antrean otomatis.",
-    view: { tab: "queue", filter: "ALL" },
-    requiresSchedules: true,
-  },
-  {
-    id: "queue-empty",
-    selector: '[data-tour="queue-empty"]',
-    title: "Area Kartu Jadwal (Detail & Hapus)",
-    description:
-      "Setelah jadwal dibuat, setiap tanggal akan muncul di sini lengkap dengan tombol Detail (lihat isi laporan) dan tombol Hapus (batalkan jadwal).",
-    view: { tab: "queue", filter: "ALL" },
-    onlyWhenEmptySchedules: true,
   },
   {
     id: "tab-calendar",
     selector: '[data-tour="tab-calendar"]',
-    title: "Tab Kalender MagangHub",
+    title: "Kalender MagangHub",
     description:
-      "Membuka kalender kehadiran resmi yang tersinkron langsung dari server Monev Kemnaker.",
-    view: { tab: "calendar" },
-  },
-  {
-    id: "calendar-prev",
-    selector: '[data-tour="calendar-prev"]',
-    title: "Tombol Periode Sebelumnya (<)",
-    description: "Melihat kalender kehadiran pada periode magang sebelumnya.",
-    view: { tab: "calendar" },
-  },
-  {
-    id: "calendar-next",
-    selector: '[data-tour="calendar-next"]',
-    title: "Tombol Periode Berikutnya (>)",
-    description: "Melihat kalender kehadiran pada periode magang berikutnya.",
-    view: { tab: "calendar" },
-  },
-  {
-    id: "calendar-refresh",
-    selector: '[data-tour="calendar-refresh"]',
-    title: "Tombol Refresh Kalender",
-    description:
-      "Mengambil ulang data kehadiran, status mentor, dan hari libur terbaru langsung dari server Monev.",
-    view: { tab: "calendar" },
-  },
-  {
-    id: "calendar-grid",
-    selector: '[data-tour="calendar-grid"]',
-    title: "Angka Tanggal di Kalender",
-    description:
-      "Klik angka tanggal mana saja di tabel kalender ini untuk membaca detail status kehadiran, hari libur, dan isi laporan harian pada tanggal tersebut.",
-    view: { tab: "calendar" },
-  },
-  {
-    id: "install-pwa",
-    selector: '[data-tour="install-pwa"]',
-    title: "Tombol Install PWA",
-    description:
-      "Memasang website ini ke layar utama HP atau komputer layaknya aplikasi.",
-    optionalDom: true,
-  },
-  {
-    id: "open-tour",
-    selector: '[data-tour="open-tour"]',
-    title: "Tombol Panduan",
-    description:
-      "Selesai! Klik tombol Panduan ini kapan saja jika Anda ingin mengulang sorotan fungsi setiap tombol.",
+      "Buka tab ini untuk mengecek sinkronisasi kehadiran resmi, status persetujuan mentor, dan hari libur langsung dari server Monev.",
   },
 ];
 
@@ -588,7 +436,7 @@ export function TutorialModal({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="chip-brutal bg-yellow">
-                  TOMBOL {stepIdx + 1} / {activeSteps.length}
+                  FITUR {stepIdx + 1} / {activeSteps.length}
                 </span>
                 <button
                   type="button"
