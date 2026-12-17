@@ -3,43 +3,188 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-const STORAGE_KEY = "autoabsen_tutorial_seen_v1";
+const STORAGE_KEY = "autoabsen_tutorial_seen_v2";
+
+type BadgeVariant = "lime" | "brand" | "white" | "tint";
+
+interface TutorialButtonItem {
+  label: string;
+  variant: BadgeVariant;
+  description: string;
+}
 
 interface TutorialStep {
   badge: string;
   title: string;
-  description: string;
-  note: string;
+  subtitle: string;
+  buttons: TutorialButtonItem[];
+  note?: string;
 }
+
+const BADGE_VARIANT_CLASS: Record<BadgeVariant, string> = {
+  lime: "bg-lime text-ink",
+  brand: "bg-brand text-white",
+  white: "bg-white text-ink",
+  tint: "bg-brand-tint text-ink",
+};
 
 const TUTORIAL_STEPS: TutorialStep[] = [
   {
-    badge: "01 / KONEKSI AKUN",
-    title: "Sambungkan Akun MagangHub",
-    description:
-      "Masuk menggunakan email atau NIK beserta password akun SIAPkerja Anda.",
-    note: "Aman: Password tidak pernah disimpan di server. Sistem hanya menukar sesi resmi MagangHub, lalu mengenkripsi token sesi Anda.",
+    badge: "01 / HEADER & SESI",
+    title: "Tombol Atas & Koneksi Akun",
+    subtitle: "Fungsi tombol di header atas, halaman login, dan kartu peserta.",
+    buttons: [
+      {
+        label: "Panduan",
+        variant: "white",
+        description:
+          "Membuka kembali panduan fungsi seluruh tombol ini kapan saja.",
+      },
+      {
+        label: "Install PWA",
+        variant: "white",
+        description:
+          "Memasang website ke layar utama HP atau komputer layaknya aplikasi.",
+      },
+      {
+        label: "Masuk dengan SIAPkerja",
+        variant: "lime",
+        description:
+          "Menghubungkan sesi MagangHub memakai akun SIAPkerja (atau tombol Sambungkan Ulang saat sesi kedaluwarsa). Password tidak disimpan di server, hanya dipakai menukar token sesi terenkripsi.",
+      },
+      {
+        label: "Submit Hari Ini Sekarang",
+        variant: "lime",
+        description:
+          "Mengirim absen dan logbook jadwal hari ini secara instan detik itu juga tanpa menunggu jadwal jam otomatis.",
+      },
+      {
+        label: "Keluar Sesi",
+        variant: "white",
+        description:
+          "Mengeluarkan akun dari browser perangkat ini, sedangkan jadwal otomatis yang sudah disimpan di cloud tetap berjalan.",
+      },
+    ],
   },
   {
-    badge: "02 / ISI LOGBOOK",
-    title: "Jadwalkan Harian atau Sebulan Sekaligus",
-    description:
-      "Pilih mode 1 Hari atau Mingguan / Bulanan (centang Lewati Sabtu & Minggu untuk hari kerja). Ketik topik kegiatan singkat lalu klik Buat Draft AI agar 3 kolom laporan minimal 100 karakter terisi otomatis, atau tulis sendiri.",
-    note: "Tips: Tanggal yang sudah berstatus SUBMITTED tidak akan tertimpa saat Anda menyimpan jadwal baru.",
+    badge: "02 / TAB MENU UTAMA",
+    title: "Tombol Pindah Halaman Dashboard",
+    subtitle: "Gunakan 3 tab utama di bawah kartu peserta untuk berpindah menu.",
+    buttons: [
+      {
+        label: "Buat Jadwal",
+        variant: "brand",
+        description:
+          "Membuka halaman formulir untuk mengatur tanggal, jam absen, dan membuat laporan harian.",
+      },
+      {
+        label: "Antrean Jadwal (N)",
+        variant: "white",
+        description:
+          "Membuka daftar seluruh jadwal absen yang sudah tersimpan beserta status pengirimannya.",
+      },
+      {
+        label: "Kalender MagangHub",
+        variant: "white",
+        description:
+          "Membuka kalender kehadiran resmi yang tersinkron langsung dari server Monev Kemnaker.",
+      },
+    ],
   },
   {
-    badge: "03 / JAM OTOMATIS",
-    title: "Atur Jam Eksekusi Harian (WIB)",
-    description:
-      "Gunakan mode Jam Acak (misalnya 16:00 sampai 18:00 WIB) agar waktu absen berubah secara natural setiap hari, atau pilih Jam Tetap jika ingin di jam yang sama. Klik Simpan Jadwal untuk memasukkan ke antrean.",
-    note: "Otomatis di Cloud: Setelah jadwal tersimpan, absen tetap terkirim otomatis meski browser atau HP Anda mati.",
+    badge: "03 / TANGGAL & JAM",
+    title: "Tombol Pengaturan Waktu Absen",
+    subtitle: "Kontrol tanggal dan jam eksekusi di kolom kiri tab Buat Jadwal.",
+    buttons: [
+      {
+        label: "Mingguan / Bulanan & 1 Hari",
+        variant: "lime",
+        description:
+          "Memilih mode pembuatan jadwal untuk rentang banyak hari sekaligus (maksimal 45 hari kerja) atau 1 tanggal saja.",
+      },
+      {
+        label: "Lewati Sabtu & Minggu",
+        variant: "tint",
+        description:
+          "Kotak centang untuk otomatis melewati hari Sabtu dan Minggu saat membuat jadwal rentang tanggal.",
+      },
+      {
+        label: "+5 Hari & +30 Hari",
+        variant: "tint",
+        description:
+          "Pintasan cepat untuk mengatur tanggal akhir otomatis 5 hari atau 30 hari ke depan dari tanggal mulai.",
+      },
+      {
+        label: "Jam Acak & Jam Tetap",
+        variant: "lime",
+        description:
+          "Jam Acak mengacak jam absen tiap hari di dalam rentang pilihan Anda (misal 16:00 sampai 18:00 WIB) agar natural; Jam Tetap memakai jam yang sama setiap hari.",
+      },
+      {
+        label: "Update Jam",
+        variant: "white",
+        description:
+          "Menyimpan perubahan jam eksekusi default akun pada mode Jam Tetap tanpa perlu membuat jadwal baru.",
+      },
+    ],
   },
   {
-    badge: "04 / PANTAU & NOTIFIKASI",
-    title: "Pantau Status & Terima Notifikasi Email",
-    description:
-      "Cek antrean absen di tab Antrean Jadwal dan sinkronisasi kehadiran resmi di tab Kalender MagangHub. Tombol Submit Hari Ini Sekarang juga tersedia jika ingin mengirim absen detik itu juga.",
-    note: "Jaring Pengaman: Sistem mengirim email saat absen berhasil, saat sesi kedaluwarsa, serta pengingat pukul 21:00 WIB jika absen hari itu belum terkirim.",
+    badge: "04 / AI & SIMPAN",
+    title: "Tombol Pembuat Laporan & Simpan",
+    subtitle: "Isi logbook cepat dengan AI lalu simpan ke antrean cloud.",
+    buttons: [
+      {
+        label: "Buat Draft AI",
+        variant: "brand",
+        description:
+          "Mengisi otomatis 3 kolom laporan harian (activity_log, lesson_learned, dan obstacles, minimal 100 karakter) berdasarkan teks di kotak Topik Singkat.",
+      },
+      {
+        label: "Simpan Jadwal",
+        variant: "lime",
+        description:
+          "Menyimpan tanggal, pengaturan jam, dan isi laporan ke antrean otomatis di cloud (jadwal yang sudah berstatus SUBMITTED aman tidak akan tertimpa).",
+      },
+    ],
+    note: "Otomatis di Cloud: Setelah jadwal tersimpan, absen tetap terkirim otomatis sesuai jam WIB meski browser atau HP Anda mati.",
+  },
+  {
+    badge: "05 / ANTREAN & KALENDER",
+    title: "Tombol Kelola Daftar & Kalender",
+    subtitle: "Tombol di tab Antrean Jadwal dan tab Kalender MagangHub.",
+    buttons: [
+      {
+        label: "ALL / PENDING / SUBMITTED / FAILED",
+        variant: "brand",
+        description:
+          "Menyaring daftar antrean jadwal berdasarkan status (Semua, Menunggu jam kirim, Berhasil terkirim, atau Gagal).",
+      },
+      {
+        label: "Detail / Tutup",
+        variant: "white",
+        description:
+          "Menampilkan atau menyembunyikan teks lengkap laporan harian serta waktu pengiriman pada kartu jadwal.",
+      },
+      {
+        label: "Hapus",
+        variant: "white",
+        description:
+          "Menghapus jadwal pada tanggal tersebut dari antrean otomatis.",
+      },
+      {
+        label: "< dan >",
+        variant: "white",
+        description:
+          "Berpindah melihat periode magang atau bulan sebelumnya dan berikutnya pada Kalender MagangHub.",
+      },
+      {
+        label: "Refresh & Angka Tanggal",
+        variant: "brand",
+        description:
+          "Refresh menyinkronkan data terbaru dari server Monev, sedangkan klik angka tanggal di kalender menampilkan detail status mentor, hari libur, dan isi laporan tanggal tersebut.",
+      },
+    ],
+    note: "Jaring Pengaman Email: Sistem mengirim email saat absen berhasil, saat sesi kedaluwarsa, serta pengingat pukul 21:00 WIB jika absen hari itu belum terkirim.",
   },
 ];
 
@@ -120,7 +265,7 @@ export function TutorialModal() {
               aria-modal="true"
               aria-labelledby="tutorial-modal-title"
               onClick={(e) => e.stopPropagation()}
-              className="card-brutal w-full max-w-lg max-h-[90dvh] overflow-y-auto p-5 sm:p-7 text-ink"
+              className="card-brutal w-full max-w-xl max-h-[90dvh] overflow-y-auto p-5 sm:p-7 text-ink"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="chip-brutal bg-yellow">{current.badge}</span>
@@ -139,7 +284,7 @@ export function TutorialModal() {
                   <button
                     key={item.badge}
                     type="button"
-                    aria-label={`Langkah ${idx + 1}`}
+                    aria-label={`Langkah ${idx + 1}: ${item.title}`}
                     aria-current={idx === step ? "step" : undefined}
                     onClick={() => setStep(idx)}
                     className={`btn-brutal !min-w-[44px] !px-3 text-xs font-mono ${
@@ -153,18 +298,38 @@ export function TutorialModal() {
 
               <h2
                 id="tutorial-modal-title"
-                className="text-2xl sm:text-3xl mt-4 mb-2.5"
+                className="text-2xl sm:text-3xl mt-4 mb-1.5"
               >
                 {current.title}
               </h2>
 
-              <p className="text-sm text-ink leading-relaxed mb-4">
-                {current.description}
+              <p className="text-xs sm:text-sm text-muted mb-4">
+                {current.subtitle}
               </p>
 
-              <div className="rounded-xl border-2 border-ink bg-brand-tint p-3.5 text-xs leading-relaxed font-medium text-ink">
-                {current.note}
-              </div>
+              <ul className="space-y-2.5 mb-4">
+                {current.buttons.map((btn) => (
+                  <li
+                    key={btn.label}
+                    className="rounded-xl border-2 border-ink bg-paper p-3 flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3"
+                  >
+                    <span
+                      className={`inline-flex items-center justify-center shrink-0 self-start rounded-full border-2 border-ink px-3 py-1 text-xs font-extrabold shadow-[2px_2px_0_#0e0b1f] ${BADGE_VARIANT_CLASS[btn.variant]}`}
+                    >
+                      {btn.label}
+                    </span>
+                    <p className="text-xs sm:text-sm text-ink leading-relaxed">
+                      {btn.description}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+
+              {current.note && (
+                <div className="rounded-xl border-2 border-ink bg-brand-tint p-3.5 text-xs leading-relaxed font-medium text-ink">
+                  {current.note}
+                </div>
+              )}
 
               <div className="mt-6 pt-4 border-t-2 border-ink/15 flex flex-wrap items-center justify-between gap-2.5">
                 {step > 0 ? (
@@ -177,7 +342,7 @@ export function TutorialModal() {
                   </button>
                 ) : (
                   <span className="font-mono text-xs text-muted">
-                    Langkah 1 / {TUTORIAL_STEPS.length}
+                    Bagian 1 / {TUTORIAL_STEPS.length}
                   </span>
                 )}
 
