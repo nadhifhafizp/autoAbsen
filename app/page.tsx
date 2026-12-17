@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PwaInstallButton } from "@/components/PwaInstallButton";
-import { TutorialModal } from "@/components/TutorialModal";
+import { TutorialModal, type TourViewConfig } from "@/components/TutorialModal";
 
 interface UserInfo {
   participant_id: string;
@@ -175,6 +175,34 @@ export default function HomePage() {
   );
   const [filter, setFilter] = useState<"ALL" | ScheduleItem["status"]>("ALL");
   const [expandedDate, setExpandedDate] = useState<string | null>(null);
+  const preTourStateRef = useRef<{
+    activeTab: "create" | "queue" | "calendar";
+    mode: "single" | "range";
+    timeMode: "fixed" | "random";
+    filter: "ALL" | ScheduleItem["status"];
+  } | null>(null);
+
+  const handleTourStart = useCallback(() => {
+    preTourStateRef.current = { activeTab, mode, timeMode, filter };
+  }, [activeTab, mode, timeMode, filter]);
+
+  const handleTourEnsureView = useCallback((view: TourViewConfig) => {
+    if (view.tab) setActiveTab(view.tab);
+    if (view.mode) setMode(view.mode);
+    if (view.timeMode) setTimeMode(view.timeMode);
+    if (view.filter) setFilter(view.filter);
+  }, []);
+
+  const handleTourEnd = useCallback(() => {
+    const snap = preTourStateRef.current;
+    if (snap) {
+      setActiveTab(snap.activeTab);
+      setMode(snap.mode);
+      setTimeMode(snap.timeMode);
+      setFilter(snap.filter);
+      preTourStateRef.current = null;
+    }
+  }, []);
   const [historyRows, setHistoryRows] = useState<MonevHistoryRow[]>([]);
   const [holidays, setHolidays] = useState<Array<{ date: string; name: string }>>([]);
   const [periods, setPeriods] = useState<PeriodInfo[]>([]);
@@ -553,7 +581,14 @@ export default function HomePage() {
                 {user.token_status}
               </span>
             )}
-            <TutorialModal />
+            <TutorialModal
+              isLoggedIn={Boolean(user)}
+              isLoading={loading}
+              hasSchedules={schedules.length > 0}
+              onTourStart={handleTourStart}
+              onEnsureView={handleTourEnsureView}
+              onTourEnd={handleTourEnd}
+            />
             <PwaInstallButton />
           </div>
         </div>
@@ -648,6 +683,7 @@ export default function HomePage() {
 
                 <button
                   type="submit"
+                  data-tour="login-submit"
                   disabled={connecting}
                   className="btn-brutal w-full"
                 >
@@ -681,6 +717,7 @@ export default function HomePage() {
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
+                  data-tour="run-now"
                   onClick={handleRunNow}
                   disabled={runningNow}
                   className="btn-brutal text-xs"
@@ -690,6 +727,7 @@ export default function HomePage() {
 
                 <button
                   type="button"
+                  data-tour="logout"
                   onClick={handleLogout}
                   className="btn-brutal btn-brutal-white text-xs"
                 >
@@ -756,6 +794,7 @@ export default function HomePage() {
             >
               <button
                 type="button"
+                data-tour="tab-create"
                 aria-pressed={activeTab === "create"}
                 onClick={() => setActiveTab("create")}
                 className={`btn-brutal text-xs sm:text-sm ${
@@ -768,6 +807,7 @@ export default function HomePage() {
               </button>
               <button
                 type="button"
+                data-tour="tab-queue"
                 aria-pressed={activeTab === "queue"}
                 onClick={() => setActiveTab("queue")}
                 className={`btn-brutal text-xs sm:text-sm ${
@@ -780,6 +820,7 @@ export default function HomePage() {
               </button>
               <button
                 type="button"
+                data-tour="tab-calendar"
                 aria-pressed={activeTab === "calendar"}
                 onClick={() => setActiveTab("calendar")}
                 className={`btn-brutal text-xs sm:text-sm ${
@@ -805,6 +846,7 @@ export default function HomePage() {
                   <div className="flex gap-1.5">
                     <button
                       type="button"
+                      data-tour="mode-range"
                       onClick={() => setMode("range")}
                       className={`btn-brutal !min-h-[44px] !px-3 !py-1 text-xs ${mode === "range" ? "" : "btn-brutal-white"
                         }`}
@@ -813,6 +855,7 @@ export default function HomePage() {
                     </button>
                     <button
                       type="button"
+                      data-tour="mode-single"
                       onClick={() => setMode("single")}
                       className={`btn-brutal !min-h-[44px] !px-3 !py-1 text-xs ${mode === "single" ? "" : "btn-brutal-white"
                         }`}
@@ -882,7 +925,10 @@ export default function HomePage() {
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer min-h-[44px]">
+                        <label
+                          data-tour="skip-weekends"
+                          className="flex items-center gap-2 text-xs font-semibold cursor-pointer min-h-[44px]"
+                        >
                           <input
                             type="checkbox"
                             checked={skipWeekends}
@@ -895,6 +941,7 @@ export default function HomePage() {
                         <div className="flex gap-2">
                           <button
                             type="button"
+                            data-tour="preset-5d"
                             onClick={() => setEndDate(addDays(startDate, 4))}
                             className="chip-brutal bg-brand-tint cursor-pointer min-h-[36px]"
                           >
@@ -902,6 +949,7 @@ export default function HomePage() {
                           </button>
                           <button
                             type="button"
+                            data-tour="preset-30d"
                             onClick={() => setEndDate(addDays(startDate, 29))}
                             className="chip-brutal bg-brand-tint cursor-pointer min-h-[36px]"
                           >
@@ -920,6 +968,7 @@ export default function HomePage() {
                       <div className="flex gap-1.5">
                         <button
                           type="button"
+                          data-tour="time-random"
                           onClick={() => setTimeMode("random")}
                           className={`chip-brutal cursor-pointer min-h-[32px] ${timeMode === "random" ? "bg-lime" : "bg-white"
                             }`}
@@ -928,6 +977,7 @@ export default function HomePage() {
                         </button>
                         <button
                           type="button"
+                          data-tour="time-fixed"
                           onClick={() => setTimeMode("fixed")}
                           className={`chip-brutal cursor-pointer min-h-[32px] ${timeMode === "fixed" ? "bg-lime" : "bg-white"
                             }`}
@@ -1002,6 +1052,7 @@ export default function HomePage() {
                         />
                         <button
                           type="button"
+                          data-tour="update-time"
                           onClick={handleUpdateTime}
                           className="btn-brutal btn-brutal-white text-xs shrink-0"
                         >
@@ -1029,6 +1080,7 @@ export default function HomePage() {
                       />
                       <button
                         type="button"
+                        data-tour="generate-ai"
                         onClick={handleGenerateAi}
                         disabled={generatingAi}
                         className="btn-brutal btn-brutal-brand w-full text-xs"
@@ -1123,6 +1175,7 @@ export default function HomePage() {
 
                     <button
                       type="submit"
+                      data-tour="save-schedule"
                       disabled={savingSchedule}
                       className="btn-brutal btn-brutal-lime w-full mt-auto"
                     >
@@ -1139,7 +1192,10 @@ export default function HomePage() {
                   <h2 className="text-xl sm:text-2xl">
                     Daftar Jadwal ({filteredSchedules.length})
                   </h2>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div
+                    data-tour="queue-filters"
+                    className="flex flex-wrap gap-1.5"
+                  >
                     {(["ALL", "PENDING", "SUBMITTED", "FAILED"] as const).map(
                       (tab) => (
                         <button
@@ -1157,7 +1213,10 @@ export default function HomePage() {
                 </div>
 
                 {filteredSchedules.length === 0 ? (
-                  <div className="rounded-xl border-2 border-dashed border-ink/40 p-8 text-center">
+                  <div
+                    data-tour="queue-empty"
+                    className="rounded-xl border-2 border-dashed border-ink/40 p-8 text-center"
+                  >
                     <p className="font-mono text-sm font-bold mb-1">
                       Belum ada jadwal pada filter {filter}.
                     </p>
@@ -1168,7 +1227,7 @@ export default function HomePage() {
                   </div>
                 ) : (
                   <ul className="flex flex-col gap-2.5 flex-1 max-h-[640px] overflow-y-auto pr-1">
-                    {filteredSchedules.map((item) => {
+                    {filteredSchedules.map((item, idx) => {
                       const isExpanded = expandedDate === item.date;
                       return (
                         <li
@@ -1191,6 +1250,7 @@ export default function HomePage() {
                             <div className="flex items-center gap-1.5">
                               <button
                                 type="button"
+                                data-tour={idx === 0 ? "queue-detail" : undefined}
                                 onClick={() =>
                                   setExpandedDate(isExpanded ? null : item.date)
                                 }
@@ -1201,6 +1261,7 @@ export default function HomePage() {
                               </button>
                               <button
                                 type="button"
+                                data-tour={idx === 0 ? "queue-delete" : undefined}
                                 onClick={() => handleDeleteSchedule(item.date)}
                                 aria-label={`Hapus jadwal ${item.date}`}
                                 className="btn-brutal btn-brutal-white !min-h-[38px] !px-3 !py-1 text-xs"
@@ -1279,6 +1340,7 @@ export default function HomePage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    data-tour="calendar-prev"
                     aria-label="Periode sebelumnya"
                     onClick={() =>
                       currentPeriod
@@ -1308,6 +1370,7 @@ export default function HomePage() {
                   </div>
                   <button
                     type="button"
+                    data-tour="calendar-next"
                     aria-label="Periode berikutnya"
                     onClick={() =>
                       currentPeriod
@@ -1326,6 +1389,7 @@ export default function HomePage() {
                   </button>
                   <button
                     type="button"
+                    data-tour="calendar-refresh"
                     onClick={() =>
                       handleLoadHistory(
                         currentPeriod
@@ -1356,7 +1420,10 @@ export default function HomePage() {
                 </p>
               )}
 
-              <div className="overflow-hidden rounded-xl border-[2.5px] border-ink bg-white">
+              <div
+                data-tour="calendar-grid"
+                className="overflow-hidden rounded-xl border-[2.5px] border-ink bg-white"
+              >
                 <div className="grid grid-cols-7 border-b-[2.5px] border-ink bg-brand-tint text-center font-mono text-xs font-bold">
                   {WEEKDAYS.map((day) => (
                     <div

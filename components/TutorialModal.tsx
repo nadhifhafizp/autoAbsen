@@ -3,251 +3,532 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-const STORAGE_KEY = "autoabsen_tutorial_seen_v2";
+const LOGIN_TOUR_KEY = "autoabsen_spotlight_login_v1";
+const DASHBOARD_TOUR_KEY = "autoabsen_spotlight_dashboard_v1";
 
-type BadgeVariant = "lime" | "brand" | "white" | "tint";
-
-interface TutorialButtonItem {
-  label: string;
-  variant: BadgeVariant;
-  description: string;
+export interface TourViewConfig {
+  tab?: "create" | "queue" | "calendar";
+  mode?: "single" | "range";
+  timeMode?: "fixed" | "random";
+  filter?: "ALL" | "PENDING" | "SUBMITTED" | "FAILED";
 }
 
-interface TutorialStep {
-  badge: string;
+interface SpotlightStep {
+  id: string;
+  selector: string;
   title: string;
-  subtitle: string;
-  buttons: TutorialButtonItem[];
-  note?: string;
+  description: string;
+  view?: TourViewConfig;
+  requiresSchedules?: boolean;
+  onlyWhenEmptySchedules?: boolean;
+  optionalDom?: boolean;
 }
 
-const BADGE_VARIANT_CLASS: Record<BadgeVariant, string> = {
-  lime: "bg-lime text-ink",
-  brand: "bg-brand text-white",
-  white: "bg-white text-ink",
-  tint: "bg-brand-tint text-ink",
-};
+interface TargetRect {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
 
-const TUTORIAL_STEPS: TutorialStep[] = [
+export interface TutorialModalProps {
+  isLoggedIn: boolean;
+  isLoading: boolean;
+  hasSchedules: boolean;
+  onTourStart?: () => void;
+  onEnsureView?: (view: TourViewConfig) => void;
+  onTourEnd?: () => void;
+}
+
+const LOGIN_STEPS: SpotlightStep[] = [
   {
-    badge: "01 / HEADER & SESI",
-    title: "Tombol Atas & Koneksi Akun",
-    subtitle: "Fungsi tombol di header atas, halaman login, dan kartu peserta.",
-    buttons: [
-      {
-        label: "Panduan",
-        variant: "white",
-        description:
-          "Membuka kembali panduan fungsi seluruh tombol ini kapan saja.",
-      },
-      {
-        label: "Install PWA",
-        variant: "white",
-        description:
-          "Memasang website ke layar utama HP atau komputer layaknya aplikasi.",
-      },
-      {
-        label: "Masuk dengan SIAPkerja",
-        variant: "lime",
-        description:
-          "Menghubungkan sesi MagangHub memakai akun SIAPkerja (atau tombol Sambungkan Ulang saat sesi kedaluwarsa). Password tidak disimpan di server, hanya dipakai menukar token sesi terenkripsi.",
-      },
-      {
-        label: "Submit Hari Ini Sekarang",
-        variant: "lime",
-        description:
-          "Mengirim absen dan logbook jadwal hari ini secara instan detik itu juga tanpa menunggu jadwal jam otomatis.",
-      },
-      {
-        label: "Keluar Sesi",
-        variant: "white",
-        description:
-          "Mengeluarkan akun dari browser perangkat ini, sedangkan jadwal otomatis yang sudah disimpan di cloud tetap berjalan.",
-      },
-    ],
+    id: "login-submit",
+    selector: '[data-tour="login-submit"]',
+    title: "Masuk dengan SIAPkerja",
+    description:
+      "Isi Email/NIK dan Password akun SIAPkerja di atas, lalu klik tombol ini untuk menyambungkan akun MagangHub. Password aman tidak disimpan di server.",
   },
   {
-    badge: "02 / TAB MENU UTAMA",
-    title: "Tombol Pindah Halaman Dashboard",
-    subtitle: "Gunakan 3 tab utama di bawah kartu peserta untuk berpindah menu.",
-    buttons: [
-      {
-        label: "Buat Jadwal",
-        variant: "brand",
-        description:
-          "Membuka halaman formulir untuk mengatur tanggal, jam absen, dan membuat laporan harian.",
-      },
-      {
-        label: "Antrean Jadwal (N)",
-        variant: "white",
-        description:
-          "Membuka daftar seluruh jadwal absen yang sudah tersimpan beserta status pengirimannya.",
-      },
-      {
-        label: "Kalender MagangHub",
-        variant: "white",
-        description:
-          "Membuka kalender kehadiran resmi yang tersinkron langsung dari server Monev Kemnaker.",
-      },
-    ],
+    id: "install-pwa",
+    selector: '[data-tour="install-pwa"]',
+    title: "Install PWA",
+    description:
+      "Pasang website ini ke layar utama HP atau komputer agar bisa dibuka cepat seperti aplikasi.",
+    optionalDom: true,
   },
   {
-    badge: "03 / TANGGAL & JAM",
-    title: "Tombol Pengaturan Waktu Absen",
-    subtitle: "Kontrol tanggal dan jam eksekusi di kolom kiri tab Buat Jadwal.",
-    buttons: [
-      {
-        label: "Mingguan / Bulanan & 1 Hari",
-        variant: "lime",
-        description:
-          "Memilih mode pembuatan jadwal untuk rentang banyak hari sekaligus (maksimal 45 hari kerja) atau 1 tanggal saja.",
-      },
-      {
-        label: "Lewati Sabtu & Minggu",
-        variant: "tint",
-        description:
-          "Kotak centang untuk otomatis melewati hari Sabtu dan Minggu saat membuat jadwal rentang tanggal.",
-      },
-      {
-        label: "+5 Hari & +30 Hari",
-        variant: "tint",
-        description:
-          "Pintasan cepat untuk mengatur tanggal akhir otomatis 5 hari atau 30 hari ke depan dari tanggal mulai.",
-      },
-      {
-        label: "Jam Acak & Jam Tetap",
-        variant: "lime",
-        description:
-          "Jam Acak mengacak jam absen tiap hari di dalam rentang pilihan Anda (misal 16:00 sampai 18:00 WIB) agar natural; Jam Tetap memakai jam yang sama setiap hari.",
-      },
-      {
-        label: "Update Jam",
-        variant: "white",
-        description:
-          "Menyimpan perubahan jam eksekusi default akun pada mode Jam Tetap tanpa perlu membuat jadwal baru.",
-      },
-    ],
-  },
-  {
-    badge: "04 / AI & SIMPAN",
-    title: "Tombol Pembuat Laporan & Simpan",
-    subtitle: "Isi logbook cepat dengan AI lalu simpan ke antrean cloud.",
-    buttons: [
-      {
-        label: "Buat Draft AI",
-        variant: "brand",
-        description:
-          "Mengisi otomatis 3 kolom laporan harian (activity_log, lesson_learned, dan obstacles, minimal 100 karakter) berdasarkan teks di kotak Topik Singkat.",
-      },
-      {
-        label: "Simpan Jadwal",
-        variant: "lime",
-        description:
-          "Menyimpan tanggal, pengaturan jam, dan isi laporan ke antrean otomatis di cloud (jadwal yang sudah berstatus SUBMITTED aman tidak akan tertimpa).",
-      },
-    ],
-    note: "Otomatis di Cloud: Setelah jadwal tersimpan, absen tetap terkirim otomatis sesuai jam WIB meski browser atau HP Anda mati.",
-  },
-  {
-    badge: "05 / ANTREAN & KALENDER",
-    title: "Tombol Kelola Daftar & Kalender",
-    subtitle: "Tombol di tab Antrean Jadwal dan tab Kalender MagangHub.",
-    buttons: [
-      {
-        label: "ALL / PENDING / SUBMITTED / FAILED",
-        variant: "brand",
-        description:
-          "Menyaring daftar antrean jadwal berdasarkan status (Semua, Menunggu jam kirim, Berhasil terkirim, atau Gagal).",
-      },
-      {
-        label: "Detail / Tutup",
-        variant: "white",
-        description:
-          "Menampilkan atau menyembunyikan teks lengkap laporan harian serta waktu pengiriman pada kartu jadwal.",
-      },
-      {
-        label: "Hapus",
-        variant: "white",
-        description:
-          "Menghapus jadwal pada tanggal tersebut dari antrean otomatis.",
-      },
-      {
-        label: "< dan >",
-        variant: "white",
-        description:
-          "Berpindah melihat periode magang atau bulan sebelumnya dan berikutnya pada Kalender MagangHub.",
-      },
-      {
-        label: "Refresh & Angka Tanggal",
-        variant: "brand",
-        description:
-          "Refresh menyinkronkan data terbaru dari server Monev, sedangkan klik angka tanggal di kalender menampilkan detail status mentor, hari libur, dan isi laporan tanggal tersebut.",
-      },
-    ],
-    note: "Jaring Pengaman Email: Sistem mengirim email saat absen berhasil, saat sesi kedaluwarsa, serta pengingat pukul 21:00 WIB jika absen hari itu belum terkirim.",
+    id: "open-tour",
+    selector: '[data-tour="open-tour"]',
+    title: "Tombol Panduan",
+    description:
+      "Klik tombol ini kapan saja untuk mengulang panduan. Setelah Anda login nanti, sorotan panduan otomatis lanjut menjelaskan setiap tombol di dashboard satu per satu!",
   },
 ];
 
-export function TutorialModal() {
+const DASHBOARD_STEPS: SpotlightStep[] = [
+  {
+    id: "run-now",
+    selector: '[data-tour="run-now"]',
+    title: "Submit Hari Ini Sekarang",
+    description:
+      "Kirim absen dan laporan harian untuk tanggal hari ini detik itu juga secara manual, tanpa perlu menunggu jadwal jam otomatis.",
+    view: { tab: "create", mode: "range", timeMode: "random" },
+  },
+  {
+    id: "logout",
+    selector: '[data-tour="logout"]',
+    title: "Keluar Sesi",
+    description:
+      "Keluar dari akun pada browser perangkat ini. Jadwal absen otomatis yang sudah tersimpan di cloud tetap berjalan normal.",
+    view: { tab: "create" },
+  },
+  {
+    id: "tab-create",
+    selector: '[data-tour="tab-create"]',
+    title: "Tab Buat Jadwal",
+    description:
+      "Membuka halaman pembuatan jadwal untuk memilih tanggal, jam absen, dan mengisi laporan harian.",
+    view: { tab: "create" },
+  },
+  {
+    id: "mode-range",
+    selector: '[data-tour="mode-range"]',
+    title: "Tombol Mingguan / Bulanan",
+    description:
+      "Mode untuk menjadwalkan absen banyak hari sekaligus dalam satu rentang tanggal (maksimal 45 hari kerja).",
+    view: { tab: "create", mode: "range" },
+  },
+  {
+    id: "mode-single",
+    selector: '[data-tour="mode-single"]',
+    title: "Tombol 1 Hari",
+    description:
+      "Mode untuk membuat atau mengubah jadwal absen pada satu tanggal tertentu saja.",
+    view: { tab: "create", mode: "range" },
+  },
+  {
+    id: "skip-weekends",
+    selector: '[data-tour="skip-weekends"]',
+    title: "Lewati Sabtu & Minggu",
+    description:
+      "Centang pilihan ini agar hari Sabtu dan Minggu otomatis dilewati saat menjadwalkan rentang tanggal.",
+    view: { tab: "create", mode: "range" },
+  },
+  {
+    id: "preset-5d",
+    selector: '[data-tour="preset-5d"]',
+    title: "Pintasan +5 Hari",
+    description:
+      "Mengatur tanggal akhir secara cepat menjadi 5 hari ke depan dari tanggal mulai.",
+    view: { tab: "create", mode: "range" },
+  },
+  {
+    id: "preset-30d",
+    selector: '[data-tour="preset-30d"]',
+    title: "Pintasan +30 Hari",
+    description:
+      "Mengatur tanggal akhir secara cepat menjadi 30 hari ke depan dari tanggal mulai.",
+    view: { tab: "create", mode: "range" },
+  },
+  {
+    id: "time-random",
+    selector: '[data-tour="time-random"]',
+    title: "Mode Jam Acak",
+    description:
+      "Mengacak jam pengiriman absen setiap hari di dalam rentang jam pilihan Anda (misalnya 16:00 sampai 18:00 WIB) agar terlihat natural.",
+    view: { tab: "create", timeMode: "random" },
+  },
+  {
+    id: "time-fixed",
+    selector: '[data-tour="time-fixed"]',
+    title: "Mode Jam Tetap",
+    description:
+      "Mengirim absen otomatis di satu jam yang sama persis setiap harinya.",
+    view: { tab: "create", timeMode: "fixed" },
+  },
+  {
+    id: "update-time",
+    selector: '[data-tour="update-time"]',
+    title: "Tombol Update Jam",
+    description:
+      "Menyimpan perubahan jam eksekusi default akun pada mode Jam Tetap tanpa harus membuat jadwal baru.",
+    view: { tab: "create", timeMode: "fixed" },
+  },
+  {
+    id: "generate-ai",
+    selector: '[data-tour="generate-ai"]',
+    title: "Tombol Buat Draft AI",
+    description:
+      "Ketik ringkasan kegiatan di kotak Topik Singkat di atasnya, lalu klik tombol ini agar AI membuatkan 3 kolom laporan minimal 100 karakter secara otomatis.",
+    view: { tab: "create", timeMode: "random" },
+  },
+  {
+    id: "save-schedule",
+    selector: '[data-tour="save-schedule"]',
+    title: "Tombol Simpan Jadwal",
+    description:
+      "Menyimpan jadwal beserta laporan ke server cloud. Setelah disimpan, absen berjalan otomatis meski browser atau HP Anda mati.",
+    view: { tab: "create" },
+  },
+  {
+    id: "tab-queue",
+    selector: '[data-tour="tab-queue"]',
+    title: "Tab Antrean Jadwal",
+    description:
+      "Membuka halaman daftar seluruh jadwal absen yang sudah dibuat beserta status pengirimannya.",
+    view: { tab: "queue", filter: "ALL" },
+  },
+  {
+    id: "queue-filters",
+    selector: '[data-tour="queue-filters"]',
+    title: "Tombol Filter Status",
+    description:
+      "Menyaring antrean berdasarkan status: ALL (semua), PENDING (menunggu jam kirim), SUBMITTED (berhasil terkirim), atau FAILED (gagal).",
+    view: { tab: "queue", filter: "ALL" },
+  },
+  {
+    id: "queue-detail",
+    selector: '[data-tour="queue-detail"]',
+    title: "Tombol Detail / Tutup",
+    description:
+      "Membuka atau menutup tampilan lengkap isi laporan harian (Aktivitas, Pembelajaran, Kendala) pada jadwal tersebut.",
+    view: { tab: "queue", filter: "ALL" },
+    requiresSchedules: true,
+  },
+  {
+    id: "queue-delete",
+    selector: '[data-tour="queue-delete"]',
+    title: "Tombol Hapus",
+    description: "Menghapus jadwal tanggal tersebut dari antrean otomatis.",
+    view: { tab: "queue", filter: "ALL" },
+    requiresSchedules: true,
+  },
+  {
+    id: "queue-empty",
+    selector: '[data-tour="queue-empty"]',
+    title: "Area Kartu Jadwal (Detail & Hapus)",
+    description:
+      "Setelah jadwal dibuat, setiap tanggal akan muncul di sini lengkap dengan tombol Detail (lihat isi laporan) dan tombol Hapus (batalkan jadwal).",
+    view: { tab: "queue", filter: "ALL" },
+    onlyWhenEmptySchedules: true,
+  },
+  {
+    id: "tab-calendar",
+    selector: '[data-tour="tab-calendar"]',
+    title: "Tab Kalender MagangHub",
+    description:
+      "Membuka kalender kehadiran resmi yang tersinkron langsung dari server Monev Kemnaker.",
+    view: { tab: "calendar" },
+  },
+  {
+    id: "calendar-prev",
+    selector: '[data-tour="calendar-prev"]',
+    title: "Tombol Periode Sebelumnya (<)",
+    description: "Melihat kalender kehadiran pada periode magang sebelumnya.",
+    view: { tab: "calendar" },
+  },
+  {
+    id: "calendar-next",
+    selector: '[data-tour="calendar-next"]',
+    title: "Tombol Periode Berikutnya (>)",
+    description: "Melihat kalender kehadiran pada periode magang berikutnya.",
+    view: { tab: "calendar" },
+  },
+  {
+    id: "calendar-refresh",
+    selector: '[data-tour="calendar-refresh"]',
+    title: "Tombol Refresh Kalender",
+    description:
+      "Mengambil ulang data kehadiran, status mentor, dan hari libur terbaru langsung dari server Monev.",
+    view: { tab: "calendar" },
+  },
+  {
+    id: "calendar-grid",
+    selector: '[data-tour="calendar-grid"]',
+    title: "Angka Tanggal di Kalender",
+    description:
+      "Klik angka tanggal mana saja di tabel kalender ini untuk membaca detail status kehadiran, hari libur, dan isi laporan harian pada tanggal tersebut.",
+    view: { tab: "calendar" },
+  },
+  {
+    id: "install-pwa",
+    selector: '[data-tour="install-pwa"]',
+    title: "Tombol Install PWA",
+    description:
+      "Memasang website ini ke layar utama HP atau komputer layaknya aplikasi.",
+    optionalDom: true,
+  },
+  {
+    id: "open-tour",
+    selector: '[data-tour="open-tour"]',
+    title: "Tombol Panduan",
+    description:
+      "Selesai! Klik tombol Panduan ini kapan saja jika Anda ingin mengulang sorotan fungsi setiap tombol.",
+  },
+];
+
+const SPOTLIGHT_PAD = 6;
+
+export function TutorialModal({
+  isLoggedIn,
+  isLoading,
+  hasSchedules,
+  onTourStart,
+  onEnsureView,
+  onTourEnd,
+}: TutorialModalProps) {
   const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
-  const [step, setStep] = useState(0);
-  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const [activeKind, setActiveKind] = useState<"login" | "dashboard">("login");
+  const [activeSteps, setActiveSteps] = useState<SpotlightStep[]>([]);
+  const [stepIdx, setStepIdx] = useState(0);
+  const [targetRect, setTargetRect] = useState<TargetRect | null>(null);
+  const [viewport, setViewport] = useState({ w: 1024, h: 768 });
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const nextBtnRef = useRef<HTMLButtonElement>(null);
+  const autoCheckedRef = useRef<{ login: boolean; dashboard: boolean }>({
+    login: false,
+    dashboard: false,
+  });
 
-  const handleClose = useCallback(() => {
+  const buildActiveSteps = useCallback(
+    (kind: "login" | "dashboard"): SpotlightStep[] => {
+      const source = kind === "dashboard" ? DASHBOARD_STEPS : LOGIN_STEPS;
+      return source.filter((item) => {
+        if (item.requiresSchedules && !hasSchedules) return false;
+        if (item.onlyWhenEmptySchedules && hasSchedules) return false;
+        if (item.optionalDom && !document.querySelector(item.selector)) {
+          return false;
+        }
+        return true;
+      });
+    },
+    [hasSchedules],
+  );
+
+  const finishTour = useCallback(() => {
+    const key =
+      activeKind === "dashboard" ? DASHBOARD_TOUR_KEY : LOGIN_TOUR_KEY;
     setOpen(false);
+    setTargetRect(null);
     try {
-      window.localStorage.setItem(STORAGE_KEY, "1");
+      window.localStorage.setItem(key, "1");
     } catch {
       // Ignore storage write errors in restricted browsing modes.
     }
-  }, []);
+    onTourEnd?.();
+  }, [activeKind, onTourEnd]);
 
-  const handleOpen = useCallback(() => {
-    setStep(0);
-    setOpen(true);
-  }, []);
+  const startTour = useCallback(
+    (kind: "login" | "dashboard") => {
+      const steps = buildActiveSteps(kind);
+      if (steps.length === 0) return;
+      onTourStart?.();
+      setActiveKind(kind);
+      setActiveSteps(steps);
+      setStepIdx(0);
+      setTargetRect(null);
+      setOpen(true);
+    },
+    [buildActiveSteps, onTourStart],
+  );
+
+  const handleNext = useCallback(() => {
+    if (stepIdx < activeSteps.length - 1) {
+      setStepIdx((prev) => prev + 1);
+    } else {
+      finishTour();
+    }
+  }, [stepIdx, activeSteps.length, finishTour]);
+
+  const handlePrev = useCallback(() => {
+    if (stepIdx > 0) {
+      setStepIdx((prev) => prev - 1);
+    }
+  }, [stepIdx]);
 
   useEffect(() => {
     setMounted(true);
-    try {
-      const seen = window.localStorage.getItem(STORAGE_KEY);
-      if (!seen) {
-        setOpen(true);
-      }
-    } catch {
-      setOpen(true);
-    }
   }, []);
+
+  useEffect(() => {
+    if (!mounted || isLoading || open) return;
+
+    const kind: "login" | "dashboard" = isLoggedIn ? "dashboard" : "login";
+    if (autoCheckedRef.current[kind]) return;
+    autoCheckedRef.current[kind] = true;
+
+    const key = kind === "dashboard" ? DASHBOARD_TOUR_KEY : LOGIN_TOUR_KEY;
+    let seen: string | null = null;
+    try {
+      seen = window.localStorage.getItem(key);
+    } catch {
+      seen = null;
+    }
+
+    if (!seen) {
+      const timer = window.setTimeout(() => {
+        startTour(kind);
+      }, 250);
+      return () => window.clearTimeout(timer);
+    }
+  }, [mounted, isLoading, isLoggedIn, open, startTour]);
+
+  const currentStep = activeSteps[stepIdx] ?? null;
+
+  useEffect(() => {
+    if (!open || !currentStep) return;
+
+    if (currentStep.view) {
+      onEnsureView?.(currentStep.view);
+    }
+
+    let cancelled = false;
+    let raf1 = 0;
+    let raf2 = 0;
+    let timer1 = 0;
+    let timer2 = 0;
+
+    const measure = (shouldScroll: boolean) => {
+      if (cancelled) return;
+      const el = document.querySelector(
+        currentStep.selector,
+      ) as HTMLElement | null;
+
+      if (!el) {
+        if (shouldScroll) {
+          if (stepIdx < activeSteps.length - 1) {
+            setStepIdx((prev) => prev + 1);
+          } else {
+            finishTour();
+          }
+        }
+        return;
+      }
+
+      const rect = el.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      setViewport({ w: vw, h: vh });
+
+      if (shouldScroll && (rect.top < 80 || rect.bottom > vh - 180)) {
+        el.scrollIntoView({
+          behavior: "smooth",
+          block: "center",
+          inline: "nearest",
+        });
+      }
+
+      const updated = el.getBoundingClientRect();
+      setTargetRect({
+        top: updated.top,
+        left: updated.left,
+        width: updated.width,
+        height: updated.height,
+      });
+    };
+
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        measure(true);
+        timer1 = window.setTimeout(() => measure(false), 180);
+        timer2 = window.setTimeout(() => measure(false), 400);
+      });
+    });
+
+    const onViewportChange = () => measure(false);
+    window.addEventListener("scroll", onViewportChange, true);
+    window.addEventListener("resize", onViewportChange);
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+      window.clearTimeout(timer1);
+      window.clearTimeout(timer2);
+      window.removeEventListener("scroll", onViewportChange, true);
+      window.removeEventListener("resize", onViewportChange);
+    };
+  }, [open, currentStep, stepIdx, activeSteps.length, onEnsureView, finishTour]);
 
   useEffect(() => {
     if (!open) return;
 
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeBtnRef.current?.focus();
-
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        handleClose();
+        e.preventDefault();
+        finishTour();
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        handleNext();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        handlePrev();
       }
     };
 
     window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open, handleClose]);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, finishTour, handleNext, handlePrev]);
 
-  const current = TUTORIAL_STEPS[step];
-  const isLastStep = step === TUTORIAL_STEPS.length - 1;
+  useEffect(() => {
+    if (open && targetRect) {
+      nextBtnRef.current?.focus({ preventScroll: true });
+    }
+  }, [open, stepIdx, targetRect]);
+
+  const isLastStep = stepIdx === activeSteps.length - 1;
+
+  const spotlightStyle = targetRect
+    ? (() => {
+        const left = Math.max(4, targetRect.left - SPOTLIGHT_PAD);
+        const top = Math.max(4, targetRect.top - SPOTLIGHT_PAD);
+        const width = Math.min(
+          targetRect.width + SPOTLIGHT_PAD * 2,
+          viewport.w - left - 4,
+        );
+        const height = Math.min(
+          targetRect.height + SPOTLIGHT_PAD * 2,
+          viewport.h - top - 4,
+        );
+        return { top, left, width, height };
+      })()
+    : null;
+
+  const tooltipPosition = spotlightStyle
+    ? (() => {
+        const cardWidth = Math.min(350, viewport.w - 24);
+        const measuredHeight = tooltipRef.current?.offsetHeight || 235;
+        const spaceBelow =
+          viewport.h - (spotlightStyle.top + spotlightStyle.height + 12);
+        const spaceAbove = spotlightStyle.top - 12;
+
+        let top: number;
+        if (spaceBelow >= measuredHeight) {
+          top = spotlightStyle.top + spotlightStyle.height + 12;
+        } else if (spaceAbove >= measuredHeight) {
+          top = Math.max(12, spotlightStyle.top - measuredHeight - 12);
+        } else {
+          top = Math.max(12, viewport.h - measuredHeight - 12);
+        }
+
+        const centerLeft =
+          spotlightStyle.left + spotlightStyle.width / 2 - cardWidth / 2;
+        const left = Math.max(
+          12,
+          Math.min(centerLeft, viewport.w - cardWidth - 12),
+        );
+
+        return { top, left, width: cardWidth };
+      })()
+    : null;
 
   return (
     <>
       <button
         type="button"
-        onClick={handleOpen}
+        data-tour="open-tour"
+        onClick={() => startTour(isLoggedIn ? "dashboard" : "login")}
         className="btn-brutal btn-brutal-white text-xs sm:text-sm"
       >
         Panduan
@@ -255,117 +536,111 @@ export function TutorialModal() {
 
       {mounted &&
         open &&
+        currentStep &&
+        spotlightStyle &&
+        tooltipPosition &&
         createPortal(
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4"
-            onClick={handleClose}
-          >
+          <>
+            <div className="fixed inset-0 z-50" aria-hidden="true" />
+
             <div
+              role="button"
+              tabIndex={0}
+              aria-label={`Klik sorotan ${currentStep.title} untuk lanjut`}
+              onClick={handleNext}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  handleNext();
+                }
+              }}
+              style={{
+                position: "fixed",
+                top: spotlightStyle.top,
+                left: spotlightStyle.left,
+                width: spotlightStyle.width,
+                height: spotlightStyle.height,
+                zIndex: 51,
+                borderRadius: "16px",
+                border: "3px solid #ffd84d",
+                outline: "2.5px solid #0e0b1f",
+                boxShadow: "0 0 0 9999px rgba(14, 11, 31, 0.72)",
+                cursor: "pointer",
+                transition:
+                  "top 0.18s ease, left 0.18s ease, width 0.18s ease, height 0.18s ease",
+              }}
+            />
+
+            <div
+              ref={tooltipRef}
               role="dialog"
               aria-modal="true"
-              aria-labelledby="tutorial-modal-title"
-              onClick={(e) => e.stopPropagation()}
-              className="card-brutal w-full max-w-xl max-h-[90dvh] overflow-y-auto p-5 sm:p-7 text-ink"
+              aria-labelledby="spotlight-tour-title"
+              style={{
+                position: "fixed",
+                top: tooltipPosition.top,
+                left: tooltipPosition.left,
+                width: tooltipPosition.width,
+                zIndex: 52,
+                maxHeight: "calc(100dvh - 24px)",
+              }}
+              className="card-brutal overflow-y-auto p-4 sm:p-5 text-ink"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="chip-brutal bg-yellow">{current.badge}</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="chip-brutal bg-yellow">
+                  TOMBOL {stepIdx + 1} / {activeSteps.length}
+                </span>
                 <button
-                  ref={closeBtnRef}
                   type="button"
-                  onClick={handleClose}
-                  className="btn-brutal btn-brutal-white !px-3.5 text-xs"
+                  onClick={finishTour}
+                  className="btn-brutal btn-brutal-white !px-3 text-xs"
                 >
-                  Tutup
+                  Lewati
                 </button>
               </div>
 
-              <div className="mt-4 flex flex-wrap items-center gap-2">
-                {TUTORIAL_STEPS.map((item, idx) => (
-                  <button
-                    key={item.badge}
-                    type="button"
-                    aria-label={`Langkah ${idx + 1}: ${item.title}`}
-                    aria-current={idx === step ? "step" : undefined}
-                    onClick={() => setStep(idx)}
-                    className={`btn-brutal !min-w-[44px] !px-3 text-xs font-mono ${
-                      idx === step ? "btn-brutal-brand" : "btn-brutal-white"
-                    }`}
-                  >
-                    {String(idx + 1).padStart(2, "0")}
-                  </button>
-                ))}
-              </div>
-
               <h2
-                id="tutorial-modal-title"
-                className="text-2xl sm:text-3xl mt-4 mb-1.5"
+                id="spotlight-tour-title"
+                className="text-lg sm:text-xl mt-3 mb-1.5"
               >
-                {current.title}
+                {currentStep.title}
               </h2>
 
-              <p className="text-xs sm:text-sm text-muted mb-4">
-                {current.subtitle}
+              <p className="text-xs sm:text-sm text-ink leading-relaxed mb-2.5">
+                {currentStep.description}
               </p>
 
-              <ul className="space-y-2.5 mb-4">
-                {current.buttons.map((btn) => (
-                  <li
-                    key={btn.label}
-                    className="rounded-xl border-2 border-ink bg-paper p-3 flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3"
-                  >
-                    <span
-                      className={`inline-flex items-center justify-center shrink-0 self-start rounded-full border-2 border-ink px-3 py-1 text-xs font-extrabold shadow-[2px_2px_0_#0e0b1f] ${BADGE_VARIANT_CLASS[btn.variant]}`}
-                    >
-                      {btn.label}
-                    </span>
-                    <p className="text-xs sm:text-sm text-ink leading-relaxed">
-                      {btn.description}
-                    </p>
-                  </li>
-                ))}
-              </ul>
+              <p className="font-mono text-[11px] text-muted mb-3">
+                Klik tombol yang disorot atau tekan{" "}
+                {isLastStep ? "Selesai" : "Lanjut"}.
+              </p>
 
-              {current.note && (
-                <div className="rounded-xl border-2 border-ink bg-brand-tint p-3.5 text-xs leading-relaxed font-medium text-ink">
-                  {current.note}
-                </div>
-              )}
-
-              <div className="mt-6 pt-4 border-t-2 border-ink/15 flex flex-wrap items-center justify-between gap-2.5">
-                {step > 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t-2 border-ink/15">
+                {stepIdx > 0 ? (
                   <button
                     type="button"
-                    onClick={() => setStep((s) => s - 1)}
-                    className="btn-brutal btn-brutal-white text-xs sm:text-sm"
+                    onClick={handlePrev}
+                    className="btn-brutal btn-brutal-white text-xs"
                   >
                     Sebelumnya
                   </button>
                 ) : (
-                  <span className="font-mono text-xs text-muted">
-                    Bagian 1 / {TUTORIAL_STEPS.length}
+                  <span className="font-mono text-[11px] text-muted">
+                    {activeKind === "dashboard" ? "Panduan Dashboard" : "Panduan Awal"}
                   </span>
                 )}
 
-                {!isLastStep ? (
-                  <button
-                    type="button"
-                    onClick={() => setStep((s) => s + 1)}
-                    className="btn-brutal text-xs sm:text-sm"
-                  >
-                    Lanjut ({step + 1}/{TUTORIAL_STEPS.length})
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleClose}
-                    className="btn-brutal text-xs sm:text-sm"
-                  >
-                    Mengerti, Mulai Sekarang
-                  </button>
-                )}
+                <button
+                  ref={nextBtnRef}
+                  type="button"
+                  onClick={handleNext}
+                  className="btn-brutal text-xs"
+                >
+                  {isLastStep ? "Selesai" : "Lanjut"}
+                </button>
               </div>
             </div>
-          </div>,
+          </>,
           document.body,
         )}
     </>

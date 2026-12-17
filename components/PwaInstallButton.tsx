@@ -62,6 +62,7 @@ export function PwaInstallButton() {
     <div className="relative">
       <button
         type="button"
+        data-tour="install-pwa"
         onClick={handleInstall}
         className="btn-brutal btn-brutal-white text-xs sm:text-sm"
       >
